@@ -96,6 +96,24 @@ export interface CreateResidentInput extends Document {
   createLogin?: boolean;
 }
 
+/** Owners may register tenants only for a unit where their own active owner link exists. */
+export async function ownerCanManageTenants(ctx: ResidentsContext, unitId: string): Promise<boolean> {
+  return Boolean(await ctx.db.collection('unit_members').findOne({
+    societyId: ctx.societyId, unitId, userId: ctx.actorId, kind: 'OWNER', isActive: true,
+  }));
+}
+
+export async function createOwnerTenant(ctx: ResidentsContext, unitId: string, input: Omit<CreateResidentInput, 'unitId'>): Promise<Document> {
+  if (!await ownerCanManageTenants(ctx, unitId)) throw ApiError.forbidden('Only an owner of this unit can add a tenant');
+  const phone = input.phone ? normalisePhone(String(input.phone)) : null;
+  const fullName = formatPersonName(String(input.fullName ?? ''));
+  // createResident otherwise updates an existing matching resident, including an owner.
+  const duplicate = (phone && await ctx.db.collection('residents').findOne({ societyId: ctx.societyId, unitId, phone })) ||
+    await ctx.db.collection('residents').findOne({ societyId: ctx.societyId, unitId, fullName, kind: 'TENANT' });
+  if (duplicate) throw ApiError.conflict('A resident with this phone number or tenant name already exists in this unit. Contact your society administrator to update the record.');
+  return createResident(ctx, { ...input, unitId, fullName, kind: 'TENANT', isPrimary: false, createLogin: true });
+}
+
 export async function createResident(ctx: ResidentsContext, input: CreateResidentInput): Promise<Document> {
   const unit = await ctx.db.collection('units').findOne({ societyId: ctx.societyId, _id: input.unitId });
   if (!unit) throw ApiError.notFound('Unit');

@@ -33,6 +33,7 @@ import { VisitorsScreen } from './src/screens/VisitorsScreen.tsx';
 import { NewVisitorScreen } from './src/screens/NewVisitorScreen.tsx';
 import { QrPassScreen } from './src/screens/QrPassScreen.tsx';
 import { ProfileScreen } from './src/screens/ProfileScreen.tsx';
+import { TenantsScreen } from './src/screens/TenantsScreen.tsx';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<TabParamList>();
@@ -90,6 +91,7 @@ function Root() {
       <Stack.Screen name="BillDetail" component={BillDetailScreen} />
       <Stack.Screen name="AmenityDetail" component={AmenityDetailScreen} />
       <Stack.Screen name="Bookings" component={BookingsScreen} />
+      <Stack.Screen name="Tenants" component={TenantsScreen} />
       <Stack.Screen name="NewVisitor" component={NewVisitorScreen} />
       <Stack.Screen name="QrPass" component={QrPassScreen} options={{ presentation: 'modal' }} />
     </Stack.Navigator>

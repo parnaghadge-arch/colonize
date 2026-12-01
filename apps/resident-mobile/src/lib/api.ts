@@ -23,7 +23,8 @@ const ENV_API_URL: string | undefined = process.env.EXPO_PUBLIC_API_URL;
 
 function platformDefaultUrl(): string {
   if (Platform.OS === 'android') return 'http://10.0.2.2:4000/api';
-  return 'http://localhost:4000/api'; // web preview & iOS simulator
+  if (Platform.OS === 'web') return '/api'; // same-origin reverse proxy in browser deployments
+  return 'http://localhost:4000/api'; // iOS simulator
 }
 
 let baseUrlOverride: string | null = null;

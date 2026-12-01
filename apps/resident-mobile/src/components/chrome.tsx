@@ -40,6 +40,7 @@ const TAB_FOR: Record<string, string> = {
   NewVisitor: 'Visitors',
   QrPass: 'Visitors',
   Profile: 'Profile',
+  Tenants: 'Profile',
 };
 
 function deepestRoute(state: NavigationState | PartialState<NavigationState> | undefined): string {
@@ -131,7 +132,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: colors.bg, minHeight: 0 },
+  shell: { flex: 1, backgroundColor: colors.bg, minHeight: 0, width: '100%', maxWidth: 960, alignSelf: 'center' },
   backBar: {
     flexShrink: 0,
     zIndex: 30,
@@ -149,7 +150,6 @@ const styles = StyleSheet.create({
   menu: {
     flexShrink: 0,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     zIndex: 30,
     elevation: 30,
   },
-  tab: { flexGrow: 1, flexBasis: 56, minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  tab: { flex: 1, minWidth: 0, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   tabLabel: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
   tabLabelCompact: { fontSize: 10 },
   tabLabelActive: { color: colors.brandDark, fontWeight: '700' },

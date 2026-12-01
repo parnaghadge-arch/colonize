@@ -47,6 +47,24 @@ const transferSchema = z.object({
   kind: z.enum(['OWNER', 'TENANT', 'FAMILY', 'COMPANY_GUEST']).optional(),
 });
 
+// Owners cannot supply unit, role, login settings or status for their tenant.
+export const ownerTenantSchema = createResidentSchema.pick({
+  fullName: true, phone: true, email: true, gender: true, dateOfBirth: true,
+  moveInDate: true, emergencyContactName: true, emergencyContactPhone: true,
+  emergencyContactRelation: true, occupation: true, bloodGroup: true,
+  leaseStartDate: true, leaseEndDate: true, rentAmount: true,
+}).strict().superRefine((v, ctx) => {
+  for (const key of ['dateOfBirth', 'moveInDate', 'leaseStartDate', 'leaseEndDate'] as const) {
+    const value = v[key];
+    if (value && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value)) {
+      ctx.addIssue({ code: 'custom', path: [key], message: 'Enter a valid date in YYYY-MM-DD format' });
+    }
+  }
+  if (v.leaseStartDate && v.leaseEndDate && v.leaseEndDate < v.leaseStartDate) {
+    ctx.addIssue({ code: 'custom', path: ['leaseEndDate'], message: 'Lease end must be on or after the start date' });
+  }
+});
+
 /* -------------------------------- residents -------------------------------- */
 
 /**
@@ -89,13 +107,14 @@ residentsRouter.get(
     if (!unitId) throw ApiError.notFound('No unit is linked to this account yet');
 
     const db = ctx.db;
-    const [unit, building, residents, family, vehicles, slots, permissions] = await Promise.all([
+    const [unit, building, residents, family, vehicles, slots, canManageTenants, permissions] = await Promise.all([
       db.collection('units').findOne({ societyId: ctx.society.id, _id: unitId }),
       db.collection('buildings').findOne({ societyId: ctx.society.id, _id: (await db.collection('units').findOne({ societyId: ctx.society.id, _id: unitId }))?.buildingId }),
       db.collection('residents').find({ societyId: ctx.society.id, unitId, status: 'ACTIVE' }, { limit: 50 }),
       db.collection('family_members').find({ societyId: ctx.society.id, unitId, isActive: true }, { limit: 50 }),
       db.collection('vehicles').find({ societyId: ctx.society.id, unitId, isActive: true }, { limit: 50 }),
       db.collection('parking_slots').find({ societyId: ctx.society.id, assignedUnitId: unitId }, { limit: 20 }),
+      residentsService.ownerCanManageTenants({ db, societyId: ctx.society.id, actorId: ctx.principal.userId }, unitId),
       residentsService.effectivePermissions(
         { db, societyId: ctx.society.id, actorId: ctx.principal.userId },
         { unitId, userId: ctx.principal.userId },
@@ -147,9 +166,26 @@ residentsRouter.get(
         })),
         parkingSlots: slots.map((s) => ({ id: s._id, slotNumber: s.slotNumber, type: s.type, status: s.status })),
         permissions,
+        canManageTenants,
       },
       'Household fetched',
     );
+  }),
+);
+
+residentsRouter.post(
+  '/my-unit/tenants',
+  authenticate({ clientScopes: ['resident', 'console'] }),
+  validate(ownerTenantSchema),
+  asyncHandler(async (req, res) => {
+    const ctx = requireTenantContext(req);
+    const unitId = ctx.membership.primaryUnitId ?? ctx.membership.unitIds[0];
+    if (!unitId) throw ApiError.notFound('No unit is linked to this account yet');
+    const resident = await residentsService.createOwnerTenant(
+      { db: ctx.db, societyId: ctx.society.id, actorId: ctx.principal.userId, actorName: ctx.principal.fullName },
+      unitId, req.body as z.infer<typeof ownerTenantSchema>,
+    );
+    return created(res, { id: resident._id, fullName: resident.fullName }, 'Tenant added to your unit');
   }),
 );
 

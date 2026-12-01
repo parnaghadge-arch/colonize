@@ -5,9 +5,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Alert, Button, Card, KV, Screen, ScreenTitle, SocietyBadge, colors } from '../components/ui.tsx';
 import { useSession } from '../lib/session.tsx';
+import type { TabScreenProps } from '../nav.ts';
+import { InstallApp } from '../components/InstallApp';
 import { ChangePasswordForm } from './ChangePasswordScreen.tsx';
 
-export function ProfileScreen() {
+export function ProfileScreen({ navigation }: TabScreenProps<'Profile'>) {
   const { who, logout, refresh } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +55,8 @@ export function ProfileScreen() {
         <KV label="Primary unit" value={who?.membership?.primaryUnitId ? 'Linked' : 'Not linked'} />
       </Card>
 
+      <Button label="Manage tenants" variant="secondary" onPress={() => navigation.navigate('Tenants')} style={{ marginBottom: 14 }} />
+      <InstallApp />
       <ScreenTitle title="Password" subtitle="Change the password for this account" />
       <ChangePasswordForm />
 

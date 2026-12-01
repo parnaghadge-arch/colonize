@@ -18,6 +18,7 @@ export type RootStackParamList = {
   AmenityDetail: { id: string };
   Bookings: undefined;
   NewVisitor: undefined;
+  Tenants: undefined;
   QrPass: { visitorId: string };
 };
 

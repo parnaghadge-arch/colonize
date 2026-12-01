@@ -14,6 +14,7 @@ import { Alert, Button, Field, colors } from '../components/ui.tsx';
 import { ApiError, resolveBaseUrl, setApiBaseUrl } from '../lib/api.ts';
 import { secureStore } from '../lib/storage.ts';
 import { useSession } from '../lib/session.tsx';
+import { InstallApp } from '../components/InstallApp';
 
 type Mode = 'password' | 'otp';
 
@@ -174,6 +175,7 @@ export function LoginScreen() {
               <Button label="Save server" onPress={() => void saveServer()} variant="secondary" />
             </View>
           ) : null}
+          <InstallApp />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
