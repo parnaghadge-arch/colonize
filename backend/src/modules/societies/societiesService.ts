@@ -1,14 +1,17 @@
 import {
   DEFAULT_ROLE_PERMISSIONS,
   DEFAULT_TIER_MODULES,
+  LAYOUT_MODULE_EXCLUSIONS,
   MODULE_KEYS,
   ROLE_LABELS,
   ROLE_SCOPE,
   expandPermissions,
   normalisePhone,
   type ModuleKey,
+  type SocietyLayout,
 } from '@colonize/shared';
 import { databases } from '../../db/manager.js';
+import { TENANT_COLLECTION_NAMES } from '../../db/registry/index.js';
 import type { Document, TenantDatabase } from '../../db/drivers/types.js';
 import { newId } from '../../db/ids.js';
 import { ApiError } from '../../utils/errors.js';
@@ -16,8 +19,9 @@ import { hashPassword } from '../../services/crypto.js';
 import { logger } from '../../config/logger.js';
 import { logSystemAudit } from '../../services/audit.js';
 import { updateSettings } from '../../services/settings.js';
-import { importUnitsFromCsv, createBuilding, createWing, generateUnits, type StructureContext } from '../structure/structureService.js';
-import { upsertMembership, rebuildForSociety } from '../../services/identityDirectory.js';
+import { importUnitsFromCsv, createBuilding, createWing, generateUnits, setupStructure, type StructureContext } from '../structure/structureService.js';
+import { upsertMembership, rebuildForSociety, detachSociety } from '../../services/identityDirectory.js';
+import { storage } from '../../services/storage.js';
 import { invalidateSociety } from '../../services/cache.js';
 
 /**
@@ -62,6 +66,10 @@ export interface CreateSocietyInput {
   websiteUrl?: string;
   tier?: SubscriptionTier;
   modules?: ModuleKey[];
+  /** Physical layout — how the society is formed and which modules start enabled. */
+  layout?: SocietyLayout;
+  /** Organizational type (legal form of the society). */
+  type?: string;
   onboardingSource?: string;
 }
 
@@ -73,7 +81,12 @@ export async function createSociety(ctx: SocietiesContext, input: CreateSocietyI
   const id = newId('societies');
   const databaseName = `clnz_${slug.replace(/[^a-z0-9]/g, '_').slice(0, 48)}`;
   const tier: SubscriptionTier = input.tier ?? 'FREE';
-  const modules = (input.modules?.length ? input.modules : DEFAULT_TIER_MODULES[tier]) as ModuleKey[];
+  const layout: SocietyLayout = input.layout ?? 'BUILDING';
+  const excluded = LAYOUT_MODULE_EXCLUSIONS[layout] ?? [];
+  const baseModules = (input.modules?.length ? input.modules : DEFAULT_TIER_MODULES[tier]) as ModuleKey[];
+  // A plot/row-house society is formed without the modules that only make sense in a
+  // multi-tower, multi-gate development (re-enable any of them later per society).
+  const modules = baseModules.filter((m) => !excluded.includes(m));
   const now = new Date();
   const trialEnd = new Date(now.getTime() + 30 * 86_400_000);
 
@@ -86,6 +99,8 @@ export async function createSociety(ctx: SocietiesContext, input: CreateSocietyI
     registrationNumber: input.registrationNumber ?? null,
     status: 'ONBOARDING',
     tier,
+    layout,
+    type: input.type ?? 'RESIDENTIAL_SOCIETY',
     modules,
     city: input.city ?? '',
     state: input.state ?? null,
@@ -144,7 +159,7 @@ export async function createSociety(ctx: SocietiesContext, input: CreateSocietyI
     action: 'society.created',
     recordId: id,
     recordType: 'society',
-    newValue: { name, slug, tier, databaseName },
+    newValue: { name, slug, tier, layout, databaseName },
     meta: { onboardingSource: society.onboardingSource },
     actor: { id: ctx.actorId, name: ctx.actorName ?? null, type: 'PLATFORM' },
   });
@@ -210,7 +225,7 @@ export async function getOnboardingState(societyId: string): Promise<Document> {
     counts: { buildings, units, users, gates, settings },
     checklist: [
       { key: 'profile', label: 'Society profile, city and contact details', done: Boolean(society.city && (society.contactEmail || society.contactPhone)), required: true },
-      { key: 'structure', label: 'Buildings, wings, floors and units', done: units > 0, required: true },
+      { key: 'structure', label: 'At least one unit — tower apartments, houses or plots', done: units > 0, required: true },
       { key: 'admin', label: 'At least one administrator who can sign in', done: users > 0, required: true },
       { key: 'gates', label: 'Security gates for the guard app', done: gates > 0, required: false },
       { key: 'settings', label: 'Visitor, complaint and billing rules', done: settings > 0, required: false },
@@ -254,13 +269,15 @@ export async function runOnboardingStep(
     }
 
     case 'STRUCTURE': {
-      if (typeof payload.structureCsv === 'string' && payload.structureCsv.trim()) {
+      if (payload.setup && typeof payload.setup === 'object') {
+        result = await setupStructure(structureCtx, payload.setup, dryRun);
+      } else if (typeof payload.structureCsv === 'string' && payload.structureCsv.trim()) {
         const imported = await importUnitsFromCsv(structureCtx, payload.structureCsv, { dryRun });
         result = { mode: 'csv', ...imported, units: undefined };
       } else if (Array.isArray(payload.buildings)) {
         result = await applyStructureDeclaration(structureCtx, payload.buildings as Document[], dryRun);
       } else {
-        throw ApiError.badRequest('Provide either `buildings` or `structureCsv` for the STRUCTURE step');
+        throw ApiError.badRequest('Provide `setup`, `buildings` or `structureCsv` for the STRUCTURE step');
       }
       break;
     }
@@ -377,21 +394,37 @@ export async function createSocietyAdmin(ctx: StructureContext, input: Document,
   const email = input.email ? String(input.email).toLowerCase().trim() : null;
   if (!phone && !email) throw ApiError.badRequest('An administrator needs a phone number or an email address');
 
-  const existing = await ctx.db.collection('users').findOne({
-    societyId: ctx.societyId,
-    ...(phone ? { phone } : { email }),
-  });
-
-  if (existing) {
-    const roles = Array.from(new Set([...((existing.roles as string[]) ?? []), ...((input.roles as string[]) ?? ['SOCIETY_ADMIN'])]));
-    await ctx.db.collection('users').updateOne({ _id: existing._id }, { $set: { roles, isActive: opts.activate !== false } });
-    return existing;
-  }
-
-  const passwordHash = input.password ? await hashPassword(String(input.password)) : null;
-  const userId = newId('users');
   const roles = ((input.roles as string[]) ?? ['SOCIETY_ADMIN']) as string[];
-  const user = await ctx.db.collection('users').create({
+
+  // Look up by phone first, then email: a re-run of the ADMIN step or a re-invite may match the
+  // existing account on either identifier.
+  let existing = phone ? await ctx.db.collection('users').findOne({ societyId: ctx.societyId, phone }) : null;
+  if (!existing && email) existing = await ctx.db.collection('users').findOne({ societyId: ctx.societyId, email });
+
+  let user: Document;
+  if (existing) {
+    // The account already exists (onboarding re-run, re-invite with a corrected password). Merge
+    // the roles and apply the new password when one is supplied — silently keeping the old
+    // password was how "created an administrator, but login says invalid credentials" happened.
+    const update: Document = {
+      roles: Array.from(new Set([...((existing.roles as string[]) ?? []), ...roles])),
+      isActive: opts.activate !== false,
+      updatedBy: ctx.actorId,
+    };
+    if (input.fullName) update.fullName = String(input.fullName);
+    if (phone) update.phone = phone;
+    if (email) update.email = email;
+    if (input.password) {
+      update.passwordHash = await hashPassword(String(input.password));
+      update.isVerified = true;
+      update.mustChangePassword = false;
+    }
+    await ctx.db.collection('users').updateOne({ _id: existing._id }, { $set: update });
+    user = { ...existing, ...update };
+  } else {
+    const passwordHash = input.password ? await hashPassword(String(input.password)) : null;
+    const userId = newId('users');
+    user = await ctx.db.collection('users').create({
     _id: userId,
     societyId: ctx.societyId,
     fullName: String(input.fullName ?? 'Administrator'),
@@ -411,10 +444,11 @@ export async function createSocietyAdmin(ctx: StructureContext, input: Document,
     mustChangePassword: !passwordHash,
     pushTokens: [],
     preferences: {},
-    createdSource: 'onboarding',
-    createdBy: ctx.actorId,
-    updatedBy: ctx.actorId,
-  });
+      createdSource: 'onboarding',
+      createdBy: ctx.actorId,
+      updatedBy: ctx.actorId,
+    });
+  }
 
   // Materialise the default permission set into the society's own roles collection so an
   // administrator can later tweak individual permissions without a code change (§52).
@@ -426,7 +460,7 @@ export async function createSocietyAdmin(ctx: StructureContext, input: Document,
   // the first, because `role` was left unset on all of them.
   const roleDocs = await ctx.db.collection('roles').find({ societyId: ctx.societyId }, { limit: 200 });
   const existingRoles = new Set(roleDocs.map((r) => String(r.role)));
-  for (const role of roles) {
+  for (const role of (user.roles as string[]) ?? roles) {
     if (existingRoles.has(role)) continue;
     await ctx.db.collection('roles').create({
       _id: newId('roles'),
@@ -443,15 +477,123 @@ export async function createSocietyAdmin(ctx: StructureContext, input: Document,
     });
   }
 
-  // Register in the cross-society login directory so this person can sign in immediately.
+  // Register in the cross-society login directory so this person can sign in as soon as the
+  // society is live. Runs on the re-run path too: an earlier creation may have registered only
+  // one identifier. `isActive` marks the membership itself (revocation is what flips it false) —
+  // a not-yet-activated society's admin is gated by the USER's PENDING status, which
+  // `successOutcome` rejects, so the membership must still be resolvable or the login endpoint
+  // cannot explain WHY sign-in fails.
   const society = await (await databases.platform()).collection('societies').findById(ctx.societyId);
   const societyName = String(society?.name ?? '');
   const societySlug = String(society?.slug ?? '');
-  const membershipBase = { societyId: ctx.societyId, societyName, societySlug, userId, roles, unitIds: [], isActive: opts.activate !== false };
+  const membershipBase = { societyId: ctx.societyId, societyName, societySlug, userId: String(user._id), roles: (user.roles as string[]) ?? roles, unitIds: [], isActive: true };
   if (phone) await upsertMembership({ ...membershipBase, phone });
   if (email) await upsertMembership({ ...membershipBase, email });
 
   return user;
+}
+
+/**
+ * What a layout change does to a society's module set: the modules the new layout excludes are
+ * dropped, everything else is kept. Pure, so it is unit-testable and the router's side effects
+ * (mirror re-sync, audit) can be tested against one source of truth.
+ */
+export function applyLayoutExclusions(modules: string[] | undefined, layout: SocietyLayout): { modules: string[]; removed: string[] } {
+  const excluded: string[] = LAYOUT_MODULE_EXCLUSIONS[layout] ?? [];
+  const current = modules ?? [];
+  const removed = current.filter((m) => excluded.includes(m));
+  return { modules: current.filter((m) => !excluded.includes(m)), removed };
+}
+
+/** Find the user an admin-management call refers to, or 404. */
+async function findSocietyAdminUser(ctx: StructureContext, userId: string): Promise<Document> {
+  const user = await ctx.db.collection('users').findById(userId);
+  if (!user || String(user.societyId) !== ctx.societyId) throw ApiError.notFound('Administrator');
+  return user;
+}
+
+/**
+ * Edit an existing society administrator: identity, roles or password.
+ *
+ * The login directory is rebuilt afterwards, because a changed email/phone is a changed login
+ * identifier — the old identifier must stop resolving and the new one must start resolving on
+ * the very next sign-in attempt.
+ */
+export async function updateSocietyAdmin(
+  ctx: StructureContext,
+  userId: string,
+  input: { fullName?: string; email?: string; phone?: string; roles?: string[]; password?: string },
+): Promise<Document> {
+  const user = await findSocietyAdminUser(ctx, userId);
+
+  const update: Document = { updatedBy: ctx.actorId };
+  if (input.fullName !== undefined) update.fullName = input.fullName;
+  if (input.email !== undefined) update.email = input.email || null;
+  if (input.phone !== undefined) update.phone = input.phone ? normalisePhone(String(input.phone)) : null;
+  if (input.roles !== undefined) update.roles = input.roles;
+  if (input.password) {
+    update.passwordHash = await hashPassword(String(input.password));
+    update.isVerified = true;
+    update.mustChangePassword = false;
+  }
+  await ctx.db.collection('users').updateOne({ _id: user._id }, { $set: update });
+
+  const platform = await databases.platform();
+  const society = await platform.collection('societies').findById(ctx.societyId);
+  await rebuildForSociety(ctx.db, { id: ctx.societyId, name: String(society?.name ?? ''), slug: String(society?.slug ?? '') });
+
+  await logSystemAudit(platform, {
+    collection: 'platform_audit_logs',
+    societyId: ctx.societyId,
+    module: 'society',
+    action: 'society.admin.updated',
+    recordId: userId,
+    recordType: 'user',
+    oldValue: user,
+    newValue: { ...user, ...update, passwordHash: undefined },
+    actor: { id: ctx.actorId, name: null, type: 'PLATFORM' },
+  });
+
+  return { ...user, ...update };
+}
+
+/**
+ * Remove an administrator from the society (soft delete — the audit trail keeps the person).
+ *
+ * Guarded: an ACTIVE society that would lose its last administrator is refused, because the
+ * operator could not then re-enter the tenant to fix anything (a replacement can be invited from
+ * this panel at any time, which is why the error says so).
+ */
+export async function removeSocietyAdmin(ctx: StructureContext, userId: string): Promise<void> {
+  const user = await findSocietyAdminUser(ctx, userId);
+
+  const platform = await databases.platform();
+  const society = await platform.collection('societies').findById(ctx.societyId);
+  const adminCount = await ctx.db.collection('users').countDocuments({
+    societyId: ctx.societyId,
+    roles: { $in: SOCIETY_ADMIN_ROLES },
+  });
+  if (society?.status === 'ACTIVE' && adminCount <= 1) {
+    throw new ApiError(
+      'This is the last administrator of an active society — removing them would leave the society with no one who can sign in. Invite a replacement first, then remove this administrator.',
+      'CONFLICT',
+    );
+  }
+
+  await ctx.db.collection('users').deleteOne({ _id: user._id, societyId: ctx.societyId });
+  await rebuildForSociety(ctx.db, { id: ctx.societyId, name: String(society?.name ?? ''), slug: String(society?.slug ?? '') });
+  await refreshSocietyCounters(ctx.societyId);
+
+  await logSystemAudit(platform, {
+    collection: 'platform_audit_logs',
+    societyId: ctx.societyId,
+    module: 'society',
+    action: 'society.admin.removed',
+    recordId: userId,
+    recordType: 'user',
+    oldValue: user,
+    actor: { id: ctx.actorId, name: null, type: 'PLATFORM' },
+  });
 }
 
 /* ------------------------------ activation --------------------------------- */
@@ -502,10 +644,9 @@ export async function activateSociety(ctx: SocietiesContext, societyId: string):
   invalidateSociety(societyId);
 
   // Sign-in resolves identifiers through the platform identity directory, not the tenant `users`
-  // collection. An administrator created during onboarding is registered there with
-  // `isActive: false` (deliberately: they must not reach a half-built society), so flipping only the
-  // user document left the directory saying "inactive" and the new administrator could not sign in
-  // even though activation had succeeded. Re-sync it from the users collection.
+  // collection. Onboarding registers administrators there as resolvable from creation time (the
+  // PENDING user status is the gate), but roles/unit data may have drifted since — re-sync from
+  // the users collection so the next sign-in sees the authoritative state.
   await rebuildForSociety(db, { id: societyId, name: String(society.name), slug: String(society.slug) });
 
   await logSystemAudit(platform, {
@@ -632,6 +773,203 @@ export async function platformStats(platform: TenantDatabase): Promise<Document>
     byCity,
     newThisMonth,
   };
+}
+
+const destructiveLocks = new Set<string>();
+
+function holdDestructiveLock(societyId: string): void {
+  if (destructiveLocks.has(societyId)) {
+    throw ApiError.conflict('A delete or clear is already running for this society. Wait for it to finish.');
+  }
+  destructiveLocks.add(societyId);
+}
+
+function releaseDestructiveLock(societyId: string): void {
+  destructiveLocks.delete(societyId);
+}
+
+function confirmSocietyName(society: Document, typed: string): void {
+  const expected = String(society.name ?? '').trim();
+  if (!expected || expected.toLowerCase() !== typed.trim().toLowerCase()) {
+    throw ApiError.badRequest(`Type the society name to confirm. Expected "${expected}".`);
+  }
+}
+
+function isKeptAdmin(roles: unknown): boolean {
+  if (!Array.isArray(roles)) return false;
+  return roles.some((role) => SOCIETY_ADMIN_ROLES.includes(String(role)));
+}
+
+/** Drop every tenant collection. The connection stays; provisioning fills the baseline back in. */
+async function wipeTenantCollections(db: TenantDatabase): Promise<void> {
+  for (const name of TENANT_COLLECTION_NAMES) {
+    await db.collection(name).deleteMany({}, { includeDeleted: true });
+  }
+}
+
+function adminSnapshot(user: Document): Document {
+  return {
+    ...user,
+    residentId: null,
+    staffId: null,
+    vendorId: null,
+    unitIds: [],
+    primaryUnitId: null,
+    gateIds: [],
+    deletedAt: null,
+  };
+}
+
+/**
+ * Remove every operational record (units, residents, bills, visitors, guards, …) and keep the
+ * society itself plus the administrator accounts that can sign in to its console.
+ *
+ * Sessions are wiped, so everyone signs in again. Passwords on the kept accounts are unchanged.
+ */
+export async function clearSocietyData(
+  ctx: SocietiesContext,
+  societyId: string,
+  input: { confirmName: string; reason: string },
+): Promise<Document> {
+  const platform = ctx.platform;
+  const society = await platform.collection('societies').findOne({ _id: societyId });
+  if (!society) throw ApiError.notFound('Society');
+  confirmSocietyName(society, input.confirmName);
+  if (!society.databaseProvisioned) {
+    throw ApiError.badRequest('This society has no database yet, so there is no data to clear.');
+  }
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw ApiError.badRequest('A reason is required, and it is written to the audit trail.');
+
+  holdDestructiveLock(societyId);
+  try {
+    const db = await databases.tenantDb(societyId);
+    const users = await db.collection('users').find({ societyId }, { limit: 100_000, includeDeleted: true });
+    const kept = users.filter((user) => isKeptAdmin(user.roles) && !user.deletedAt);
+    const snapshots = kept.map(adminSnapshot);
+
+    const [units, residents, buildings] = await Promise.all([
+      db.collection('units').countDocuments({ societyId }),
+      db.collection('residents').countDocuments({ societyId }),
+      db.collection('buildings').countDocuments({ societyId }),
+    ]);
+
+    await wipeTenantCollections(db);
+    await databases.provision({
+      id: societyId,
+      slug: String(society.slug),
+      databaseName: String(society.databaseName),
+      planTier: society.tier ? String(society.tier) : undefined,
+      modules: Array.isArray(society.modules) ? (society.modules as string[]) : undefined,
+    });
+    for (const admin of snapshots) {
+      await db.collection('users').create(admin, { skipUniqueCheck: true });
+    }
+    await rebuildForSociety(db, { id: societyId, name: String(society.name), slug: String(society.slug) });
+    await storage.removeSocietyFiles(societyId);
+
+    await platform.collection('societies').updateOne(
+      { _id: societyId },
+      { $set: { onboardingStep: 'STRUCTURE', onboardingCompletedAt: null, updatedAt: new Date() } },
+    );
+    const counts = await refreshSocietyCounters(societyId);
+    invalidateSociety(societyId);
+
+    const summary =
+      kept.length > 0
+        ? `Cleared society data. ${kept.length} administrator login${kept.length === 1 ? '' : 's'} kept — they sign in with the same password.`
+        : 'Cleared society data. No administrator login was on file, so none was kept.';
+
+    await logSystemAudit(platform, {
+      collection: 'platform_audit_logs',
+      societyId,
+      module: 'society',
+      action: 'society.data_cleared',
+      recordId: societyId,
+      recordType: 'society',
+      oldValue: { units, residents, buildings, users: users.length },
+      newValue: { adminsKept: kept.length, reason, counts },
+      severity: 'WARNING',
+      actor: { id: ctx.actorId, name: ctx.actorName ?? null, type: 'PLATFORM' },
+    });
+
+    return {
+      societyId,
+      adminsKept: kept.length,
+      usersRemoved: users.filter((user) => !user.deletedAt).length - kept.length,
+      unitsRemoved: units,
+      residentsRemoved: residents,
+      summary,
+    };
+  } finally {
+    releaseDestructiveLock(societyId);
+  }
+}
+
+/**
+ * Delete the society, its database, its files and every login that belonged to it.
+ * The platform audit entry is written first, so the action remains after the record is gone.
+ */
+export async function deleteSociety(
+  ctx: SocietiesContext,
+  societyId: string,
+  input: { confirmName: string; reason: string },
+): Promise<Document> {
+  const platform = ctx.platform;
+  const society = await platform.collection('societies').findOne({ _id: societyId });
+  if (!society) throw ApiError.notFound('Society');
+  confirmSocietyName(society, input.confirmName);
+  const reason = input.reason.trim();
+  if (reason.length < 3) throw ApiError.badRequest('A reason is required, and it is written to the audit trail.');
+
+  holdDestructiveLock(societyId);
+  try {
+    await logSystemAudit(platform, {
+      collection: 'platform_audit_logs',
+      societyId,
+      module: 'society',
+      action: 'society.deleted',
+      recordId: societyId,
+      recordType: 'society',
+      oldValue: { name: society.name, slug: society.slug, status: society.status, databaseName: society.databaseName },
+      newValue: { deleted: true, reason },
+      severity: 'CRITICAL',
+      actor: { id: ctx.actorId, name: ctx.actorName ?? null, type: 'PLATFORM' },
+    });
+
+    if (society.databaseName) {
+      await databases.dropSocietyDatabase({ id: societyId, databaseName: String(society.databaseName) });
+    }
+    const directory = await detachSociety(societyId);
+
+    const tickets = await platform.collection('support_tickets').find(
+      { societyId },
+      { projection: { _id: 1 }, limit: 10_000, includeDeleted: true },
+    );
+    for (const ticket of tickets) {
+      await platform.collection('support_ticket_messages').deleteMany({ ticketId: ticket._id }, { includeDeleted: true });
+    }
+    for (const name of ['subscriptions', 'platform_payments', 'support_tickets', 'gateway_orders', 'notification_templates', 'jobs']) {
+      await platform.collection(name).deleteMany({ societyId }, { includeDeleted: true });
+    }
+
+    await storage.removeSocietyFiles(societyId);
+    await storage.removeByUrl(society.logoUrl ? String(society.logoUrl) : null);
+
+    await platform.collection('societies').deleteOne({ _id: societyId }, { includeDeleted: true });
+    invalidateSociety(societyId);
+
+    return {
+      deleted: true,
+      societyId,
+      name: society.name,
+      slug: society.slug,
+      loginsRemoved: directory.entries,
+      summary: `${String(society.name)} deleted, including its database and administrator logins.`,
+    };
+  } finally {
+    releaseDestructiveLock(societyId);
+  }
 }
 
 async function uniqueSlug(platform: TenantDatabase, candidate: string, attempt = 0): Promise<string> {

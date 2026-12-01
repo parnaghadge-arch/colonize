@@ -29,6 +29,8 @@ import {
   expensesRouter,
   incomesRouter,
 } from '../modules/finance/financeRouter.js';
+import { filesRouter, platformUploadsRouter } from '../modules/files/filesRouter.js';
+import { RESIDENT_APP_ROLES, SOCIETY_ROLE_LIST } from '@colonize/shared';
 import { authenticate, requireTenantContext } from '../middleware/authenticate.js';
 import { asyncHandler } from '../middleware/errors.js';
 import { validate } from '../middleware/validate.js';
@@ -166,9 +168,10 @@ apiRouter.get(
         avatarUrl: c.principal.avatarUrl,
         roles: c.principal.roles,
         scope: c.principal.scope,
+        mustChangePassword: Boolean(c.principal.userDoc.mustChangePassword),
       },
       society: c.society
-        ? { id: c.society.id, name: c.society.name, slug: c.society.slug, timezone: c.society.timezone, currency: c.society.currency }
+        ? { id: c.society.id, name: c.society.name, slug: c.society.slug, timezone: c.society.timezone, currency: c.society.currency, logoUrl: c.society.logoUrl ?? null }
         : null,
       membership: {
         unitIds: c.membership.unitIds,
@@ -186,6 +189,9 @@ apiRouter.get(
         isSecurityScope: c.principal.isSecurityScope,
         isVendorScope: c.principal.isVendorScope,
         isPlatformUser: c.principal.isPlatformUser,
+        actingAs: c.principal.actingAs,
+        canActAsResident: c.principal.roles.some((role) => (RESIDENT_APP_ROLES as readonly string[]).includes(role)) && c.membership.unitIds.length > 0,
+        canManageSociety: c.principal.roles.some((role) => (SOCIETY_ROLE_LIST as readonly string[]).includes(role)),
       },
     }, 'Authenticated');
   }),
@@ -194,6 +200,13 @@ apiRouter.get(
 /* ----------------------------------- auth ----------------------------------- */
 
 apiRouter.use('/auth', authRouter);
+
+/* ------------------------------ files & uploads ----------------------------- */
+
+// Stored objects (services/storage.ts). Public categories (logos) are unauthenticated;
+// everything else needs a signed URL or a platform principal.
+apiRouter.use('/files', filesRouter);
+apiRouter.use('/platform/uploads', platformUploadsRouter);
 
 /* --------------------------- super-admin (platform) -------------------------- */
 

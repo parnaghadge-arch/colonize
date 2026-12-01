@@ -3,6 +3,8 @@
  * Kept in one place so a status change never has to be made twice.
  */
 
+import type { ModuleKey } from './index.js';
+
 export const SOCIETY_STATUS = ['DRAFT', 'ONBOARDING', 'ACTIVE', 'SUSPENDED', 'ARCHIVED'] as const;
 export type SocietyStatus = (typeof SOCIETY_STATUS)[number];
 
@@ -15,6 +17,30 @@ export const SOCIETY_TYPES = [
   'MIXED_USE',
 ] as const;
 export type SocietyType = (typeof SOCIETY_TYPES)[number];
+
+/**
+ * Physical layout of the development — how the society is formed:
+ *  • BUILDING — towers/apartments. Setup asks how many towers and how many apartments in each.
+ *  • PLOT     — plots / houses. Setup asks how many plots; each plot is vacant, a house, or a tower
+ *               (a tower then asks how many apartments). One street gate, so multi-gate is off
+ *               by default (re-enable per society).
+ *  • MIXED    — both in one development: the setup asks both sets of questions.
+ */
+export const SOCIETY_LAYOUTS = ['BUILDING', 'PLOT', 'MIXED'] as const;
+export type SocietyLayout = (typeof SOCIETY_LAYOUTS)[number];
+
+export const SOCIETY_LAYOUT_LABELS: Record<SocietyLayout, string> = {
+  BUILDING: 'Building (Tower / apartments)',
+  PLOT: 'Layout (Plot / houses)',
+  MIXED: 'Both',
+};
+
+/** Modules that do not apply to a flat plot/row-house layout. Per-society modules are editable, so this is a default, not a lock. */
+export const LAYOUT_MODULE_EXCLUSIONS: Record<SocietyLayout, ModuleKey[]> = {
+  BUILDING: [],
+  PLOT: ['multiGate'],
+  MIXED: [],
+};
 
 export const UNIT_STATUS = ['VACANT', 'OCCUPIED', 'LOCKED', 'UNDER_MAINTENANCE'] as const;
 export type UnitStatus = (typeof UNIT_STATUS)[number];
@@ -562,6 +588,30 @@ export type PlanTier = (typeof PLAN_TIERS)[number];
 
 export const BILLING_CYCLES = ['MONTHLY', 'QUARTERLY', 'YEARLY'] as const;
 export type BillingCycle = (typeof BILLING_CYCLES)[number];
+
+/**
+ * How often a society raises maintenance. Distinct from `BILLING_CYCLES`, which is the
+ * SaaS subscription interval and has no half-yearly option.
+ */
+export const MAINTENANCE_CYCLES = ['MONTHLY', 'QUARTERLY', 'HALF_YEARLY', 'YEARLY'] as const;
+export type MaintenanceCycle = (typeof MAINTENANCE_CYCLES)[number];
+
+export const MAINTENANCE_CYCLE_MONTHS: Record<MaintenanceCycle, number> = {
+  MONTHLY: 1,
+  QUARTERLY: 3,
+  HALF_YEARLY: 6,
+  YEARLY: 12,
+};
+
+export const MAINTENANCE_CYCLE_LABELS: Record<MaintenanceCycle, string> = {
+  MONTHLY: 'Monthly',
+  QUARTERLY: 'Quarterly',
+  HALF_YEARLY: 'Half-yearly',
+  YEARLY: 'Yearly',
+};
+
+/** `YYYY-MM`, `YYYY-Q1`…`Q4`, `YYYY-H1`/`H2`, or `YYYY`. */
+export const BILLING_PERIOD_PATTERN = /^(\d{4}-(0[1-9]|1[0-2])|\d{4}-Q[1-4]|\d{4}-H[12]|\d{4})$/;
 
 export const SUBSCRIPTION_STATUS = [
   'TRIAL',

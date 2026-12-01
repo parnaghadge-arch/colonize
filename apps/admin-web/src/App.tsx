@@ -8,6 +8,7 @@ import { StructurePage } from './pages/StructurePage.tsx';
 import { ResidentsPage } from './pages/ResidentsPage.tsx';
 import { VisitorsPage } from './pages/VisitorsPage.tsx';
 import { GateConsolePage } from './pages/GateConsolePage.tsx';
+import { GatesPage } from './pages/GatesPage.tsx';
 import { ComplaintsPage } from './pages/ComplaintsPage.tsx';
 import { WorkOrdersPage } from './pages/WorkOrdersPage.tsx';
 import { VendorsPage } from './pages/VendorsPage.tsx';
@@ -19,6 +20,7 @@ import { AmenitiesPage } from './pages/AmenitiesPage.tsx';
 import { BookingsPage } from './pages/BookingsPage.tsx';
 import { ReportsPage } from './pages/ReportsPage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
+import { MemberHomePage } from './pages/MemberHomePage.tsx';
 
 /** Route tree. Everything below `/` requires an authenticated tenant session. */
 export function App() {
@@ -51,6 +53,7 @@ export function App() {
         <Route path="/structure" element={<StructurePage />} />
         <Route path="/residents" element={<ResidentsPage />} />
         <Route path="/visitors" element={<VisitorsPage />} />
+        <Route path="/gates" element={<GatesPage />} />
         <Route path="/gate" element={<GateConsolePage />} />
         <Route path="/complaints" element={<ComplaintsPage />} />
         <Route path="/work-orders" element={<WorkOrdersPage />} />
@@ -63,6 +66,7 @@ export function App() {
         <Route path="/bookings" element={<BookingsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/my-home" element={<MemberHomePage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
