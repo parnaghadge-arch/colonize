@@ -21,6 +21,7 @@ export interface WhoAmISociety {
   slug: string;
   timezone: string;
   currency: string;
+  logoUrl?: string | null;
 }
 
 export interface WhoAmIMembership {
@@ -38,6 +39,9 @@ export interface ClientHints {
   isSecurityScope: boolean;
   isVendorScope: boolean;
   isPlatformUser: boolean;
+  actingAs?: 'resident' | 'console' | 'security' | 'other';
+  canActAsResident?: boolean;
+  canManageSociety?: boolean;
 }
 
 export interface WhoAmI {

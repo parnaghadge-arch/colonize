@@ -44,7 +44,7 @@ interface DefaulterRow {
 }
 
 export function DashboardPage() {
-  const { who } = useSession();
+  const { who, can, hasModule } = useSession();
   const timezone = who?.society?.timezone;
 
   const counts = useResource<StructureCounts>('/structure/counts');
@@ -60,33 +60,62 @@ export function DashboardPage() {
   const v = visitors.data;
   const recentComplaints = complaints.page.items;
   const defaulterRows = defaulters.data?.defaulters ?? [];
+  const quickLinks = [
+    { to: '/residents', title: 'Society directory', description: 'Owners, tenants and households', icon: '⌂', module: 'residents', permission: 'resident:view' },
+    { to: '/bills', title: 'Maintenance bills', description: 'Manage billing and collections', icon: '₹', module: 'maintenanceBilling', permission: 'bill:view' },
+    { to: '/visitors', title: 'Visitor management', description: 'Keep track of visits and passes', icon: '↗', module: 'visitorManagement', permission: 'visitor:view' },
+    { to: '/complaints', title: 'Member support', description: 'Follow up on resident requests', icon: '✎', module: 'complaints', permission: 'complaint:view' },
+  ].filter((item) => hasModule(item.module) && can(item.permission));
 
   return (
-    <div className="stack">
+    <div className="stack dashboard">
+      <section className="dashboard-hero" aria-label="Society overview">
+        <div className="dashboard-hero__content">
+          <div className="dashboard-hero__eyebrow"><span /> SOCIETY WORKSPACE</div>
+          <h2>Welcome to {who?.society?.name ?? 'your community'}<span>.</span></h2>
+          <p>Everything you need to keep your community running smoothly, all in one place.</p>
+          <div className="dashboard-hero__links">
+            {hasModule('residents') && can('resident:view') ? <Link to="/residents">Explore residents <span aria-hidden>→</span></Link> : null}
+            {hasModule('maintenanceBilling') && can('bill:view') ? <Link to="/bills">View maintenance bills <span aria-hidden>↗</span></Link> : null}
+          </div>
+        </div>
+        <div className="dashboard-hero__art" aria-hidden="true"><span className="hero-orbit hero-orbit--one" /><span className="hero-orbit hero-orbit--two" /><span className="hero-buildings">▥</span><span className="hero-spark hero-spark--one">✦</span><span className="hero-spark hero-spark--two">✧</span></div>
+      </section>
       {counts.error ? <ErrorAlert error={counts.error} /> : null}
-
+      <div className="dashboard-section-heading"><div><span>YOUR COMMUNITY</span><h2>At a glance</h2></div><p>A quick look at your society’s activity</p></div>
       <div className="tiles">
-        <Tile label="Units" value={number(c?.total)} hint={`${number(c?.occupied)} occupied · ${number(c?.vacant)} vacant`} tone="brand" />
+        <Tile icon="⌂" label="Units" value={c ? number(c.total) : '—'} hint={c ? `${number(c.occupied)} occupied · ${number(c.vacant)} vacant` : 'Data unavailable'} tone="brand" />
         <Tile
+          icon="₹"
           label="Collected (30 days)"
-          value={money(p?.collected ?? 0)}
-          hint={`${number(p?.transactions)} transactions`}
+          value={p ? money(p.collected) : '—'}
+          hint={p ? `${number(p.transactions)} transactions` : 'Data unavailable'}
           tone="success"
         />
         <Tile
+          icon="◷"
           label="Outstanding"
-          value={money(p?.billing?.outstanding ?? 0)}
-          hint={`${percent(p?.billing?.collectionPercent ?? 0)} collected`}
+          value={p?.billing ? money(p.billing.outstanding) : '—'}
+          hint={p?.billing ? `${percent(p.billing.collectionPercent)} collected` : 'Data unavailable'}
           tone={(p?.billing?.outstanding ?? 0) > 0 ? 'warning' : 'neutral'}
         />
         <Tile
+          icon="↗"
           label="Visitors inside now"
-          value={number(v?.currentlyInside ?? 0)}
-          hint={`${number(v?.total ?? 0)} in the last ${v?.days ?? 30} days`}
+          value={v ? number(v.currentlyInside) : '—'}
+          hint={v ? `${number(v.total)} in the last ${v.days} days` : 'Data unavailable'}
           tone="neutral"
         />
       </div>
 
+      {quickLinks.length ? <section className="dashboard-quick" aria-labelledby="quick-links-title">
+        <div className="dashboard-section-heading"><div><span>QUICK ACCESS</span><h2 id="quick-links-title">Manage your society</h2></div><p>Your everyday tools, within reach</p></div>
+        <div className="quick-grid">{quickLinks.map((item) => <Link to={item.to} className="quick-card" key={item.to}>
+          <span className="quick-card__icon" aria-hidden="true">{item.icon}</span>
+          <span className="quick-card__body"><strong>{item.title}</strong><small>{item.description}</small></span>
+          <span className="quick-card__arrow" aria-hidden="true">↗</span>
+        </Link>)}</div>
+      </section> : null}
       <div className="grid grid--2">
         <Card
           title="Recent complaints"
@@ -227,10 +256,10 @@ export function DashboardPage() {
   );
 }
 
-function Tile({ label, value, hint, tone = 'neutral' }: { label: string; value: string; hint?: string; tone?: string }) {
+function Tile({ icon, label, value, hint, tone = 'neutral' }: { icon: string; label: string; value: string; hint?: string; tone?: string }) {
   return (
     <div className={tone === 'neutral' ? 'tile' : `tile tile--${tone}`}>
-      <div className="tile__label">{label}</div>
+      <div className="tile__top"><div className="tile__label">{label}</div><span className="tile__icon" aria-hidden="true">{icon}</span></div>
       <div className="tile__value">{value}</div>
       {hint ? <div className="tile__hint">{hint}</div> : null}
     </div>

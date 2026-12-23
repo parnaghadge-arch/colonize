@@ -86,6 +86,18 @@ export const DEFAULT_SETTINGS: Record<string, Record<string, unknown>> = {
     billableMemberKind: 'OWNER',
     includeSinkingFund: false,
     sinkingFundPerUnit: 0,
+    /** MONTHLY | QUARTERLY | HALF_YEARLY | YEARLY. Recurring charges are multiplied by the cycle length; arrears are not. */
+    cycle: 'MONTHLY',
+  },
+  payments: {
+    /** inherit = use the server PAYMENT_GATEWAY env. razorpay/mock/none override it for this society. */
+    provider: 'inherit',
+    keyId: '',
+    keySecret: '',
+    webhookSecret: '',
+    upiVpa: '',
+    payeeName: '',
+    methods: ['UPI', 'QR', 'ONLINE', 'CASH', 'CHEQUE'],
   },
   amenity: {
     requireApproval: false,
@@ -308,6 +320,30 @@ export async function seedTenantBasics(db: TenantDatabase, society: SeedTenantIn
     description: 'System ledger created during society provisioning.',
   }));
   if (ledgersToCreate.length > 0) await ledgers.insertMany(ledgersToCreate, { skipUniqueCheck: true });
+
+  /* ---- default gate — without at least one gate the guard app cannot record entries ---- */
+  const gates = db.collection('gates');
+  const gateCount = await gates.countDocuments({ societyId });
+  if (gateCount === 0) {
+    await gates.create({
+      _id: `gate_main`,
+      societyId,
+      name: 'Main Gate',
+      code: 'MAIN',
+      type: 'MAIN',
+      allowsVehicles: true,
+      allowsPedestrians: true,
+      isOpen24x7: true,
+      openTime: null,
+      closeTime: null,
+      location: null,
+      isActive: true,
+      entriesToday: 0,
+      lastEntryAt: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   /* ---- subscription mirror (module gating without a cross-database read) ---- */
   await syncSubscriptionMirror(db, {

@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import type { StructureSetupPayload } from '@colonize/shared';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../lib/api.ts';
 import { useList, useResource } from '../lib/useResource.ts';
 import {
@@ -19,7 +20,11 @@ import {
   Select,
   Textarea,
   useToast,
+  type Column,
 } from '../components/ui.tsx';
+import { LayoutChoice, layoutChoiceHint } from '../components/LayoutChoice.tsx';
+import { SocietyLogo } from '../components/SocietyLogo.tsx';
+import { StructureSetupForm } from '../components/StructureSetupForm.tsx';
 import { dateTime, day, label, money, number } from '../lib/format.ts';
 import { useSession } from '../lib/session.tsx';
 import {
@@ -27,9 +32,13 @@ import {
   MODULE_KEYS,
   PLAN_CODES,
   RENEWAL_MODES,
+  SOCIETY_LAYOUT_LABELS,
+  SOCIETY_TYPES,
+  SOCIETY_TYPE_LABELS,
   SOCIETY_STATUSES,
   SUBSCRIPTION_STATUSES,
   type OnboardingState,
+  type SocietyLayout,
   type PlatformAuditLog,
   type SocietyAdmin,
   type SocietyDetail,
@@ -46,7 +55,7 @@ import {
  */
 export function SocietyDetailPage() {
   const { id = '' } = useParams();
-  const { can, canAny } = useSession();
+  const { can, canAny, isSuperAdmin } = useSession();
   const toast = useToast();
 
   const society = useResource<SocietyDetail>(`/platform/societies/${id}`);
@@ -104,7 +113,10 @@ export function SocietyDetailPage() {
                 ← All societies
               </Link>
             </div>
-            <h2 style={{ margin: '4px 0' }}>{record.name}</h2>
+            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+              <SocietyLogo logoUrl={record.logoUrl} name={record.name} size={44} />
+              <h2 style={{ margin: 0 }}>{record.name}</h2>
+            </div>
             <div className="faint small">
               {record.legalName ?? record.slug} · {record.city ?? '—'}
               {record.state ? `, ${record.state}` : ''} · created {day(record.createdAt)}
@@ -112,6 +124,11 @@ export function SocietyDetailPage() {
             <div className="row" style={{ gap: 6, marginTop: 8 }}>
               <Pill tone={isActive ? 'success' : record.status === 'SUSPENDED' ? 'danger' : 'warning'}>{label(record.status)}</Pill>
               <Pill tone={record.tier === 'ENTERPRISE' ? 'brand' : undefined}>{label(record.tier ?? 'FREE')}</Pill>
+              {record.layout ? (
+                <span title="Physical layout — chosen at onboarding; drives which modules were seeded">
+                  <Pill>{SOCIETY_LAYOUT_LABELS[record.layout as SocietyLayout] ?? label(record.layout)}</Pill>
+                </span>
+              ) : null}
               <Pill tone={provisioned ? 'success' : 'danger'}>{provisioned ? 'Database provisioned' : 'Database missing'}</Pill>
               <code className="small faint">{record.databaseName ?? '—'}</code>
             </div>
@@ -197,11 +214,13 @@ export function SocietyDetailPage() {
       </div>
 
       {tab === 'overview' ? <OverviewTab id={id} record={record} /> : null}
-      {tab === 'profile' ? <ProfileTab id={id} record={record} editable={canUpdate} /> : null}
-      {tab === 'onboarding' ? <OnboardingTab id={id} record={record} editable={canUpdate} /> : null}
+      {tab === 'profile' ? <ProfileTab id={id} record={record} editable={canUpdate} onSaved={() => { society.reload(); onboarding.reload(); }} /> : null}
+      {tab === 'onboarding' ? <OnboardingTab id={id} record={record} editable={canUpdate} onLayoutSaved={() => society.reload()} /> : null}
       {tab === 'plan' ? <PlanTab id={id} record={record} editable={canSubscription} /> : null}
-      {tab === 'admins' ? <AdminsTab id={id} canInvite={canManage || can('user:create')} /> : null}
+      {tab === 'admins' ? <AdminsTab id={id} canInvite={canManage || can('user:create')} canManage={canManage} /> : null}
       {tab === 'audit' ? <AuditTab id={id} /> : null}
+
+      {isSuperAdmin ? <DangerZone id={id} name={record.name} onCleared={() => { society.reload(); onboarding.reload(); }} /> : null}
 
       {statusTarget ? (
         <StatusForm
@@ -270,6 +289,7 @@ function OverviewTab({ id, record }: { id: string; record: SocietyDetail }) {
             <Card title="Structure">
               <KeyValue
                 items={[
+                  ['Layout', record.layout ? (SOCIETY_LAYOUT_LABELS[record.layout as SocietyLayout] ?? label(record.layout)) : '—'],
                   ['Buildings', number(record.totalBuildings ?? 0)],
                   ['Wings', number(record.totalWings ?? 0)],
                   ['Units', number(record.totalUnits ?? 0)],
@@ -330,7 +350,7 @@ const NULLABLE: readonly ProfileKey[] = [
 
 const TIMEZONES = ['Asia/Kolkata', 'Asia/Dubai', 'Asia/Singapore', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Australia/Sydney', 'UTC'];
 
-function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetail; editable: boolean }) {
+function ProfileTab({ id, record, editable, onSaved }: { id: string; record: SocietyDetail; editable: boolean; onSaved: () => void }) {
   const toast = useToast();
   const baseline = useMemo(() => {
     const out = {} as Record<ProfileKey, string>;
@@ -342,14 +362,19 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
   }, [record]);
 
   const [form, setForm] = useState<Record<ProfileKey, string> | null>(null);
+  // layout + type are enums, not free text, so they live outside the string form model.
+  const extraBase = { layout: record.layout ?? 'BUILDING', type: record.type ?? 'RESIDENTIAL_SOCIETY' };
+  const [extra, setExtra] = useState<{ layout: string; type: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const values = form ?? baseline;
+  const extraValues = extra ?? extraBase;
 
   const changed = useMemo(
     () => (form ? PROFILE_KEYS.filter((key) => (form[key] ?? '') !== baseline[key]) : []),
     [form, baseline],
   );
+  const extraChanged = Boolean(extra && (extra.layout !== extraBase.layout || extra.type !== extraBase.type));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -365,9 +390,17 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
         patch[key] = value === '' && NULLABLE.includes(key) ? null : value;
       }
       if (form.notes !== baseline.notes) patch.isFeatured = record.isFeatured ?? false;
-      await api.patch(`/platform/societies/${id}`, patch);
-      toast.success('Society updated');
+      if (extra) {
+        if (extra.layout !== extraBase.layout) patch.layout = extra.layout;
+        if (extra.type !== extraBase.type) patch.type = extra.type;
+      }
+      const result = await api.patch<{ layoutModulesRemoved?: string[] }>(`/platform/societies/${id}`, patch);
+      toast.success(result?.layoutModulesRemoved?.length ? `Society updated — ${result.layoutModulesRemoved.join(', ')} disabled for this layout` : 'Society updated');
       setForm(null);
+      setExtra(null);
+      // The record above comes from the parent's fetch — without a reload the screen keeps
+      // showing the pre-edit values, which reads as "the edit did nothing".
+      onSaved();
     } catch (err) {
       setError(err);
       toast.error(err);
@@ -377,7 +410,37 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
   }
 
   const set = (key: ProfileKey, value: string) => setForm((prev) => ({ ...(prev ?? baseline), [key]: value }));
+  const setExtraField = (key: 'layout' | 'type', value: string) => setExtra((prev) => ({ ...(prev ?? extraBase), [key]: value }));
   const slugValid = /^[a-z0-9-]{3,48}$/.test(values.slug);
+  const [logoUploading, setLogoUploading] = useState(false);
+
+  /**
+   * Upload immediately (independent of Save): the server crops the image to a 512×512 square
+   * and returns its public URL, which we drop into the form's `logoUrl` — the operator then
+   * presses Save to apply it to the society record.
+   */
+  async function onLogoFile(file: File) {
+    if (!file.type.startsWith('image/')) {
+      toast.error('Choose an image file — PNG, JPEG or WebP.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('The logo must be 5 MB or smaller.');
+      return;
+    }
+    setLogoUploading(true);
+    try {
+      const form = new FormData();
+      form.append('logo', file);
+      const uploaded = await api.upload<{ url: string }>('/platform/uploads/logo', form);
+      set('logoUrl', uploaded.url);
+      toast.success('Logo saved as a 512×512 square — press Save to apply it to the society');
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setLogoUploading(false);
+    }
+  }
 
   return (
     <form onSubmit={submit} className="stack">
@@ -390,16 +453,31 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
           editable ? (
             <div className="row">
               {form ? (
-                <Button size="sm" variant="ghost" onClick={() => setForm(null)}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    setForm(null);
+                    setExtra(null);
+                  }}
+                >
                   Discard
                 </Button>
               ) : (
-                <Button size="sm" onClick={() => setForm({ ...baseline })}>
+                <Button
+                  size="sm"
+                  type="button"
+                  onClick={() => {
+                    setForm({ ...baseline });
+                    setExtra({ ...extraBase });
+                  }}
+                >
                   Edit
                 </Button>
               )}
-              <Button size="sm" variant="primary" type="submit" busy={busy} disabled={!form || changed.length === 0 || !slugValid}>
-                Save{changed.length ? ` (${changed.length})` : ''}
+              <Button size="sm" variant="primary" type="submit" busy={busy} disabled={!form || (changed.length === 0 && !extraChanged) || !slugValid}>
+                Save{changed.length + (extraChanged ? 1 : 0) ? ` (${changed.length + (extraChanged ? 1 : 0)})` : ''}
               </Button>
             </div>
           ) : undefined
@@ -469,8 +547,34 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
           <Field label="Website">
             <Input value={values.websiteUrl} onChange={(e) => set('websiteUrl', e.target.value)} placeholder="https://" />
           </Field>
-          <Field label="Logo URL">
-            <Input value={values.logoUrl} onChange={(e) => set('logoUrl', e.target.value)} />
+          <Field
+            label="Logo"
+            hint="Upload any shape — PNG, JPEG or WebP up to 5 MB. It is cropped to a 512×512 square. A URL pasted below works too."
+          >
+            <div className="row" style={{ gap: 10, alignItems: 'center', marginBottom: 8 }}>
+              <SocietyLogo logoUrl={values.logoUrl || undefined} name={values.name} size={48} />
+              <label
+                style={{
+                  fontSize: 13,
+                  color: 'var(--brand-dark)',
+                  cursor: editable && form ? 'pointer' : 'default',
+                }}
+              >
+                {logoUploading ? 'Uploading…' : 'Upload logo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={!editable || !form || logoUploading}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void onLogoFile(file);
+                    e.target.value = '';
+                  }}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
+            <Input value={values.logoUrl} onChange={(e) => set('logoUrl', e.target.value)} placeholder="https://…/logo.jpg" />
           </Field>
           <Field label="Cover image URL">
             <Input value={values.coverImageUrl} onChange={(e) => set('coverImageUrl', e.target.value)} />
@@ -485,6 +589,26 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
             <Textarea rows={2} value={values.notes} onChange={(e) => set('notes', e.target.value)} />
           </Field>
         </div>
+
+        <fieldset disabled={!editable || !form} style={{ border: 0, padding: 0, margin: 0 }}>
+          <Field
+            label="Society layout"
+            hint={`${layoutChoiceHint(extraValues.layout)} Changing to Layout (plots / houses) turns off multi-gate. Turn it back on from the Plan tab if that was a correction.`}
+          >
+            <LayoutChoice value={extraValues.layout} onChange={(layout) => setExtraField('layout', layout)} />
+          </Field>
+          <div className="grid grid--2">
+          <Field label="Organizational type" hint="The legal form of the society">
+            <Select value={extraValues.type} onChange={(e) => setExtraField('type', e.target.value)}>
+              {SOCIETY_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {SOCIETY_TYPE_LABELS[t]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          </div>
+        </fieldset>
       </Card>
     </form>
   );
@@ -492,33 +616,76 @@ function ProfileTab({ id, record, editable }: { id: string; record: SocietyDetai
 
 /* -------------------------------- onboarding -------------------------------- */
 
-function OnboardingTab({ id, record, editable }: { id: string; record: SocietyDetail; editable: boolean }) {
+function OnboardingTab({
+  id,
+  record,
+  editable,
+  onLayoutSaved,
+}: {
+  id: string;
+  record: SocietyDetail;
+  editable: boolean;
+  onLayoutSaved: () => void;
+}) {
   const toast = useToast();
   const onboarding = useResource<OnboardingState>(`/platform/societies/${id}/onboarding`);
   const [step, setStep] = useState('PROFILE');
   const [dryRun, setDryRun] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [layoutBusy, setLayoutBusy] = useState(false);
 
   const state = onboarding.data;
   const checklist = state?.checklist ?? [];
   const done = checklist.filter((c) => c.done).length;
   const blockers = checklist.filter((c) => !c.done && c.required);
-
-  async function advance(event: FormEvent) {
-    event.preventDefault();
+  async function saveStep(payload: Record<string, unknown>) {
     setBusy(true);
     try {
-      const result = await api.post<Record<string, unknown>>(`/platform/societies/${id}/onboarding`, {
+      const result = await api.post<{ summary?: string; unitsCreated?: number }>(`/platform/societies/${id}/onboarding`, {
         step,
-        payload: {},
+        payload,
         dryRun,
       });
-      toast.success(dryRun ? `Dry run: ${JSON.stringify(result).slice(0, 160)}` : `Onboarding step ${label(step)} recorded`);
+      toast.success(
+        dryRun
+          ? `Dry run: ${result.summary ?? `${number(Number(result.unitsCreated ?? 0))} units`}`
+          : result.summary
+            ? result.summary
+            : `Onboarding step ${label(step)} recorded`,
+      );
       if (!dryRun) onboarding.reload();
     } catch (err) {
       toast.error(err);
+      throw err;
     } finally {
       setBusy(false);
+    }
+  }
+
+  function advance(event: FormEvent) {
+    event.preventDefault();
+    void saveStep({});
+  }
+
+  function recordStructure(payload: StructureSetupPayload) {
+    return saveStep({ setup: payload });
+  }
+
+  async function changeLayout(next: SocietyLayout) {
+    if (next === record.layout || layoutBusy) return;
+    setLayoutBusy(true);
+    try {
+      const result = await api.patch<{ layoutModulesRemoved?: string[] }>(`/platform/societies/${id}`, { layout: next });
+      toast.success(
+        result?.layoutModulesRemoved?.length
+          ? `Layout updated — ${result.layoutModulesRemoved.join(', ')} turned off. The questions below now match.`
+          : 'Layout updated. The questions below now match.',
+      );
+      onLayoutSaved();
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setLayoutBusy(false);
     }
   }
 
@@ -578,25 +745,54 @@ function OnboardingTab({ id, record, editable }: { id: string; record: SocietyDe
           </Card>
 
           {editable ? (
-            <Card title="Record an onboarding step" subtitle="Use the dry run to see what a step would save before writing it">
-              <form onSubmit={advance} className="row row--wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
-                <Field label="Step">
-                  <Select value={step} onChange={(e) => setStep(e.target.value)}>
-                    {['PROFILE', 'STRUCTURE', 'ADMIN', 'SETTINGS', 'ACTIVATION'].map((s) => (
-                      <option key={s} value={s}>
-                        {label(s)}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-                <label className="row" style={{ gap: 6, paddingBottom: 8 }}>
-                  <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
-                  <span className="small">Dry run</span>
-                </label>
-                <Button type="submit" variant="primary" busy={busy}>
-                  {dryRun ? 'Preview' : 'Record step'}
-                </Button>
-              </form>
+            <Card
+              title="Record an onboarding step"
+              subtitle={step === 'STRUCTURE' ? 'The same questions the society admin sees — only what this layout needs' : 'Use the dry run to see what a step would save before writing it'}
+            >
+              <Field label="Step">
+                <Select value={step} onChange={(e) => setStep(e.target.value)}>
+                  {['PROFILE', 'STRUCTURE', 'ADMIN', 'SETTINGS', 'ACTIVATION'].map((s) => (
+                    <option key={s} value={s}>
+                      {label(s)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {step === 'STRUCTURE' ? (
+                <div className="mt stack" style={{ gap: 14 }}>
+                  <Field
+                    label="How is this society formed?"
+                    hint="Same choice as on the create form. Changing it only changes the questions below — it does not delete units already created."
+                  >
+                    <LayoutChoice
+                      value={record.layout ?? 'BUILDING'}
+                      onChange={(next) => void changeLayout(next)}
+                      disabled={layoutBusy || busy}
+                    />
+                  </Field>
+                  <StructureSetupForm
+                    key={record.layout ?? 'unset'}
+                    layout={record.layout}
+                    busy={busy}
+                    error={null}
+                    dryRun={dryRun}
+                    onDryRunChange={setDryRun}
+                    resetOnSuccess={!dryRun}
+                    submitLabel={dryRun ? 'Preview' : 'Create units and record step'}
+                    onSubmit={recordStructure}
+                  />
+                </div>
+              ) : (
+                <form onSubmit={advance} className="row row--wrap mt" style={{ gap: 10, alignItems: 'center' }}>
+                  <label className="row" style={{ gap: 6 }}>
+                    <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
+                    <span className="small">Dry run</span>
+                  </label>
+                  <Button type="submit" variant="primary" busy={busy}>
+                    {dryRun ? 'Preview' : 'Record step'}
+                  </Button>
+                </form>
+              )}
             </Card>
           ) : null}
         </>
@@ -817,11 +1013,12 @@ function PlanTab({ id, record, editable }: { id: string; record: SocietyDetail; 
               <Button
                 size="sm"
                 variant="ghost"
+                type="button"
                 onClick={() => setForm((p) => ({ ...p, modules: Array.from(new Set([...p.modules, ...(currentModules as string[])])) }))}
               >
                 Keep current modules
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setForm((p) => ({ ...p, modules: [] }))}>
+              <Button size="sm" variant="ghost" type="button" onClick={() => setForm((p) => ({ ...p, modules: [] }))}>
                 Use the tier default set
               </Button>
             </div>
@@ -847,10 +1044,69 @@ function PlanTab({ id, record, editable }: { id: string; record: SocietyDetail; 
 
 /* ---------------------------------- admins ---------------------------------- */
 
-function AdminsTab({ id, canInvite }: { id: string; canInvite: boolean }) {
+function AdminsTab({ id, canInvite, canManage }: { id: string; canInvite: boolean; canManage: boolean }) {
   const toast = useToast();
   const admins = useResource<{ items: SocietyAdmin[] }>(`/platform/societies/${id}/admins`);
   const [inviting, setInviting] = useState(false);
+  const [editing, setEditing] = useState<SocietyAdmin | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  async function remove(admin: SocietyAdmin) {
+    setRemoving(admin.id);
+    try {
+      await api.del(`/platform/societies/${id}/admins/${admin.id}`);
+      toast.success(`${admin.fullName} removed — they can no longer sign in to this society`);
+      setRemoving(null);
+      admins.reload();
+    } catch (err) {
+      setRemoving(null);
+      toast.error(err);
+    }
+  }
+
+  const adminColumns: Array<Column<SocietyAdmin>> = [
+    { key: 'name', header: 'Name', render: (a) => <b>{a.fullName}</b> },
+    { key: 'email', header: 'Email', render: (a) => a.email ?? <span className="faint">—</span> },
+    { key: 'phone', header: 'Phone', render: (a) => a.phone ?? <span className="faint">—</span> },
+    { key: 'roles', header: 'Roles', render: (a) => <span className="small">{(a.roles ?? []).map((r) => label(r)).join(', ')}</span> },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (a) => (
+        <span className="row" style={{ gap: 6 }}>
+          <Pill tone={a.status === 'ACTIVE' ? 'success' : 'warning'}>{label(a.status)}</Pill>
+          {a.mustChangePassword ? <Pill tone="info">Must change password</Pill> : null}
+        </span>
+      ),
+    },
+    { key: 'login', header: 'Last sign-in', render: (a) => <span className="small">{a.lastLoginAt ? dateTime(a.lastLoginAt) : 'Never'}</span> },
+  ];
+  if (canManage) {
+    adminColumns.push({
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (a) => (
+        <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(a)}>
+            Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            busy={removing === a.id}
+            onClick={() => {
+              if (window.confirm(`Remove ${a.fullName} as an administrator of this society? They will no longer be able to sign in.`)) {
+                void remove(a);
+              }
+            }}
+          >
+            Remove
+          </Button>
+        </div>
+      ),
+    });
+  }
 
   return (
     <div className="stack">
@@ -875,23 +1131,7 @@ function AdminsTab({ id, canInvite }: { id: string; canInvite: boolean }) {
             rows={admins.data?.items ?? []}
             rowKey={(a) => a.id}
             empty={<EmptyState title="No administrators" hint="Nobody can sign in to this society's console yet." />}
-            columns={[
-              { key: 'name', header: 'Name', render: (a) => <b>{a.fullName}</b> },
-              { key: 'email', header: 'Email', render: (a) => a.email ?? <span className="faint">—</span> },
-              { key: 'phone', header: 'Phone', render: (a) => a.phone ?? <span className="faint">—</span> },
-              { key: 'roles', header: 'Roles', render: (a) => <span className="small">{(a.roles ?? []).map((r) => label(r)).join(', ')}</span> },
-              {
-                key: 'status',
-                header: 'Status',
-                render: (a) => (
-                  <span className="row" style={{ gap: 6 }}>
-                    <Pill tone={a.status === 'ACTIVE' ? 'success' : 'warning'}>{label(a.status)}</Pill>
-                    {a.mustChangePassword ? <Pill tone="info">Must change password</Pill> : null}
-                  </span>
-                ),
-              },
-              { key: 'login', header: 'Last sign-in', render: (a) => <span className="small">{a.lastLoginAt ? dateTime(a.lastLoginAt) : 'Never'}</span> },
-            ]}
+            columns={adminColumns}
           />
         )}
       </Card>
@@ -907,7 +1147,116 @@ function AdminsTab({ id, canInvite }: { id: string; canInvite: boolean }) {
           }}
         />
       ) : null}
+
+      {editing ? (
+        <EditAdminForm
+          id={id}
+          admin={editing}
+          onClose={() => setEditing(null)}
+          onDone={(message) => {
+            setEditing(null);
+            toast.success(message);
+            admins.reload();
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+function EditAdminForm({
+  id,
+  admin,
+  onClose,
+  onDone,
+}: {
+  id: string;
+  admin: SocietyAdmin;
+  onClose: () => void;
+  onDone: (message: string) => void;
+}) {
+  const [fullName, setFullName] = useState(admin.fullName);
+  const [email, setEmail] = useState(admin.email ?? '');
+  const [phone, setPhone] = useState(admin.phone ?? '');
+  const [roles, setRoles] = useState<string[]>(admin.roles ?? ['SOCIETY_ADMIN']);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body: Record<string, unknown> = {
+        fullName: fullName.trim(),
+        email: email.trim() || null,
+        phone: phone.trim() || null,
+        roles,
+      };
+      if (password) body.password = password;
+      await api.patch(`/platform/societies/${id}/admins/${admin.id}`, body);
+      onDone(`${fullName.trim()} updated — the login directory was re-synced`);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const hasIdentifier = Boolean(email.trim() || phone.trim());
+
+  return (
+    <Modal
+      title={`Edit administrator — ${admin.fullName}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" busy={busy} onClick={submit} disabled={fullName.trim().length < 2 || roles.length === 0 || !hasIdentifier}>
+            Save changes
+          </Button>
+        </>
+      }
+    >
+      {error ? <ErrorAlert error={error} /> : null}
+      <form onSubmit={submit} className="stack">
+        <Alert tone="info">
+          Changing the <b>email</b> or <b>phone</b> changes how this person signs in — the login
+          directory is re-synced, so the new identifier works on their next attempt. Leave the
+          <b> password blank to keep the current one</b>; set one to reset it.
+        </Alert>
+        <Field label="Full name" required>
+          <Input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+        </Field>
+        <div className="grid grid--2">
+          <Field label="Email" hint="Either an email or a phone is required to sign in">
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Phone">
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91…" />
+          </Field>
+        </div>
+        <Field label="New password (optional)" hint="At least 8 characters. Blank keeps the current password.">
+          <Input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Leave blank to keep the current password" />
+        </Field>
+        <Field label="Roles" required>
+          <div className="row row--wrap" style={{ gap: 10 }}>
+            {ADMIN_ROLES.map((role) => (
+              <label key={role} className="row" style={{ gap: 6 }}>
+                <input
+                  type="checkbox"
+                  checked={roles.includes(role)}
+                  onChange={(e) => setRoles((prev) => (e.target.checked ? [...prev, role] : prev.filter((r) => r !== role)))}
+                />
+                <span className="small">{label(role)}</span>
+              </label>
+            ))}
+          </div>
+        </Field>
+        {!hasIdentifier ? <Alert tone="warning">Keep at least an email or a phone, otherwise this administrator can no longer sign in.</Alert> : null}
+      </form>
+    </Modal>
   );
 }
 
@@ -1153,5 +1502,103 @@ function StatusForm({ id, current, onClose, onDone }: { id: string; current: str
         </Field>
       </form>
     </Modal>
+  );
+}
+
+/* ------------------------------- danger zone ------------------------------- */
+
+function DangerZone({ id, name, onCleared }: { id: string; name: string; onCleared: () => void }) {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<null | 'clear' | 'delete'>(null);
+  const [confirmName, setConfirmName] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const nameMatches = confirmName.trim().toLowerCase() === name.trim().toLowerCase();
+  const ready = nameMatches && reason.trim().length >= 3;
+
+  function open(next: 'clear' | 'delete') {
+    setMode(next);
+    setConfirmName('');
+    setReason('');
+    setError(null);
+  }
+
+  async function submit() {
+    if (!mode || !ready || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.post<{ summary?: string }>(`/platform/societies/${id}/${mode === 'clear' ? 'clear-data' : 'delete'}`, {
+        confirmName: confirmName.trim(),
+        reason: reason.trim(),
+      });
+      toast.success(result.summary ?? (mode === 'clear' ? 'Society data cleared' : 'Society deleted'));
+      setMode(null);
+      if (mode === 'delete') navigate('/societies');
+      else onCleared();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card
+      title="Danger zone"
+      subtitle="Super admin only. These cannot be undone."
+    >
+      <div className="stack" style={{ gap: 10 }}>
+        <p className="small muted" style={{ margin: 0 }}>
+          <b>Clear all data</b> removes units, residents, bills, visitors, guards and every other record.
+          The society and its administrator logins stay — Society Admin, Chairman, Secretary, Treasurer
+          and Committee sign in again with the same password. Everyone else cannot.
+        </p>
+        <p className="small muted" style={{ margin: 0 }}>
+          <b>Delete society</b> removes the society itself, its database and those logins.
+        </p>
+        <div className="row row--wrap" style={{ gap: 8 }}>
+          <Button type="button" variant="danger" onClick={() => open('clear')}>
+            Clear all data
+          </Button>
+          <Button type="button" variant="danger" onClick={() => open('delete')}>
+            Delete society
+          </Button>
+        </div>
+      </div>
+
+      {mode ? (
+        <Modal
+          title={mode === 'clear' ? `Clear all data — ${name}` : `Delete ${name}`}
+          onClose={() => (busy ? undefined : setMode(null))}
+        >
+          <div className="stack">
+            {error ? <ErrorAlert error={error} /> : null}
+            <Alert tone="danger">
+              {mode === 'clear'
+                ? 'Units, residents, bills, visitors and every other record will be removed. Administrator passwords are kept. This cannot be undone.'
+                : 'The society, its database and every login that belongs to it will be removed. This cannot be undone.'}
+            </Alert>
+            <Field label={`Type ${name} to confirm`} required>
+              <Input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} autoComplete="off" placeholder={name} />
+            </Field>
+            <Field label="Reason" required hint="Written to the platform audit trail">
+              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Wrong society created during a demo" />
+            </Field>
+            <div className="row" style={{ gap: 8, justifyContent: 'flex-end' }}>
+              <Button type="button" onClick={() => setMode(null)} disabled={busy}>
+                Cancel
+              </Button>
+              <Button type="button" variant="danger" busy={busy} disabled={!ready} onClick={() => void submit()}>
+                {mode === 'clear' ? 'Clear all data' : 'Delete society'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+    </Card>
   );
 }

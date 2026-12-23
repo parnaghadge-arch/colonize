@@ -16,56 +16,282 @@ No Next.js anywhere.
 | Area | State |
 | --- | --- |
 | `packages/shared` | ✅ Complete — shared types, enums, plan tiers, module keys |
-| `backend` | ✅ Complete — 137 OpenAPI paths, RBAC, tenant isolation, soft deletes, audit log, transactions |
+| `backend` | ✅ Complete — 190 OpenAPI paths (100% of implemented routes documented), RBAC, tenant isolation, soft deletes, audit log, transactions, square-normalised logo uploads (`sharp`) |
 | Seed data (Green Valley Residency) | ✅ Complete — 5 towers / 20 wings / 800 units / 1500 residents / 50 staff / 10 vendors / 5 gates |
 | §80 acceptance scenario | ✅ Verified end to end — `npm run e2e` → **117/117 checks, 11 scenario groups** |
 | Docker + production env | ✅ Complete — `docker/Dockerfile`, `docker/docker-compose.yml`, `.env.production` |
-| `apps/admin-web`, `apps/super-admin-web` | ⏳ Not started |
-| `apps/resident-mobile`, `apps/security-mobile` | ⏳ Not started |
-| Vitest unit / integration suites | ⏳ Not started (the E2E acceptance suite above is the current coverage) |
+| `apps/admin-web`, `apps/super-admin-web` | ✅ Complete — React + Vite consoles (society office / platform) |
+| `apps/resident-mobile`, `apps/security-mobile` | ✅ Complete — Expo (React Native) resident + guard apps |
+| Vitest unit / integration suites | ✅ Complete — 15 files / 376 tests (`npm test -w backend`) |
+| Mobile contract check | ✅ Complete — `npm run contract -w backend` (46 checks) verifies every endpoint the mobile apps call, at any hour of the day (4 fewer when the demo resident's bill was already paid in an earlier run) |
+| CI (GitHub Actions) | ✅ Complete — `.github/workflows/ci.yml`: build → typecheck → unit tests → seed → live e2e → mobile contract on every push/PR |
 
 The backend is a fully working product surface — every endpoint listed in `/docs` is real, not stubbed.
 
 ---
 
-## Quick start (development)
+## User manual
 
-Requirements: **Node ≥ 20.11**, **npm ≥ 10**. No MongoDB or Redis needed for local development —
-the backend ships an embedded driver that persists to `backend/.runtime/`.
+[`docs/user-manual.md`](docs/user-manual.md) documents all four clients — the
+super admin console, the society admin console, the resident app and the
+security guard app — with the full data flows (multi-tenant architecture,
+login via the identity directory, onboarding → activation, visitor passes,
+billing, complaints, amenity bookings, layout changes and administrator
+management), a plan/module matrix, and a troubleshooting guide for the
+errors that mean something.
+
+---
+
+## Running the complete project, step by step
+
+Everything runs locally with **Node ≥ 20.11** and **npm ≥ 10** — no MongoDB or Redis: the
+backend ships an embedded driver that persists to `backend/.runtime/`.
+
+The order matters: **install → build shared → seed → start the API → start the clients**.
+The seed must run *before* the API starts (see step 3).
+
+### Step 1 — Install
 
 ```bash
 git clone <repo> && cd colonize
-npm install                      # installs all workspaces
-
-cd backend
-npm run dev                      # API on http://localhost:4000
+npm install
 ```
 
-Then open:
+Installs every workspace in one go: `packages/shared`, `backend`, and all four apps.
 
-- **Swagger UI** → http://localhost:4000/docs/
-- **OpenAPI 3.1 JSON** → http://localhost:4000/docs/openapi.json
-- **Health** → `GET /api/health` (liveness) · `GET /api/health/ready` (readiness)
-- **Realtime** → Socket.IO namespace `/realtime`
+> **After every `git pull` that updates `package.json` / `package-lock.json`, run
+> `npm ci` (or `npm install`) again at the repo root.** The mobile apps reference config
+> plugins (e.g. `expo-dev-client`) that Expo resolves from `node_modules` at startup —
+> a stale install fails with `PluginError: Failed to resolve plugin for module "…"`.
+> On Windows: `cd /d D:\Society\colonize && npm ci`.
 
-Seed the demo society (takes ~70s the first time; idempotent afterwards):
+### Step 2 — Build the shared package
 
 ```bash
-npm run seed                     # add --force to re-seed from scratch
+npm run build -w @colonize/shared
 ```
+
+The seeder and the apps import the built `dist/`, so this must exist before steps 3–4.
+(`npm run dev -w backend` also rebuilds it via its `predev`, but the seed needs it first.)
+
+### Step 3 — Seed the demo society (BEFORE starting the API)
+
+```bash
+npm run seed -w backend              # ≈ 70 s the first time
+npm run seed -w backend -- --force   # wipe and re-seed from scratch
+```
+
+Creates the platform, **Green Valley Residency** (5 towers / 20 wings / 800 units / 1500
+residents / 50 staff / 10 vendors / 5 gates) and all demo accounts under `backend/.runtime/`.
+The seed is idempotent — it refuses to run on top of an existing society unless `--force` is
+given.
+
+> ⚠️ **Why before the API:** a running API keeps tenant database handles in memory; seeding
+> while it runs leaves it pointing at the old state, so logins fail with 401 until a restart.
+> If the API is already up, stop it, seed, then start it again.
+
+### Step 4 — Start the API
+
+```bash
+npm run dev -w backend               # API on http://localhost:4000
+```
+
+Verify it is alive:
+
+- **Health** → `GET /api/health` (liveness) · `GET /api/health/ready` (readiness)
+- **Swagger UI** → http://localhost:4000/docs/
+- **OpenAPI 3.1 JSON** → http://localhost:4000/docs/openapi.json
+- **Realtime** → Socket.IO namespace `/realtime`
+
+### Step 5 — Start the web consoles (optional, separate terminals)
+
+```bash
+npm run dev:admin                    # society office console  → http://localhost:5173
+npm run dev:super                    # platform console        → http://localhost:5174
+```
+
+Or run the API **and** both consoles in one terminal: `npm run dev` at the repo root.
+Both consoles proxy `/api` to the backend, so no CORS setup or environment variables are
+needed.
+
+### Step 6 — Start the mobile apps
+
+**Web preview (no device needed)** — run from the repo root:
+
+```bash
+npm run dev:resident                 # Expo dev server → open http://localhost:8081 in a browser
+npm run dev:security                 # second terminal; Metro is pinned to :8082
+```
+
+The security app also listens on 8082 if you start it from its folder with
+`npx expo start --go` (it reads `RCT_METRO_PORT` from `.env.development`), so it
+does not collide with the resident Metro server on 8081.
+
+> **Web preview says "Cannot reach the Colonize API" / the browser console shows a CORS or
+> `net::ERR_FAILED` line for `localhost:4000`** — first make sure the API process is running:
+> `npm run seed -w backend` (first run only), then `npm run dev -w backend` in a separate
+> terminal, and confirm by opening http://localhost:4000/api/health/ready in the same browser
+> (it should show `{"status":"ready"}`). If the API terminal reports the port is already in
+> use, find the old process with `netstat -ano | findstr :4000` (Windows) and stop it, then
+> start the API again. If the API *is* running but the browser still shows a CORS error, your
+> `backend/.env` (if you have one) likely pins `CORS_ORIGINS` to the web-console ports — add
+> `http://localhost:8081,http://localhost:8082` (or use `*` for local dev) and restart the
+> API; env files are only read at startup. On a device the same check applies: the "API
+> server" field on the login screen must point at a host the device can actually reach
+> (your machine's LAN IP, not `localhost`).
+
+**Static export** (for hosting the web build):
+
+```bash
+npm run export:web -w @colonize/resident-mobile    # → apps/resident-mobile/dist
+npm run export:web -w @colonize/security-mobile    # → apps/security-mobile/dist
+```
+
+**On a device / simulator** — after `npm run dev:resident`, press `a` (Android), `i` (iOS)
+or `n` (Expo Go) in the Expo terminal.
+
+**⚠️ "Project is incompatible with this version of Expo Go"** — Expo Go only loads a project
+built for the same SDK. Both apps are Expo SDK 57, which is what the current App Store / Play
+Store Expo Go expects. Update Expo Go from the store, then scan the QR from `npm run dev:resident`
+or `npm run dev:security` again. A custom dev build is still available if you do not want Expo Go:
+
+```bash
+# locally (needs Android Studio / Xcode):
+npm run android -w @colonize/security-mobile    # builds & installs a dev build
+npm run ios -w @colonize/resident-mobile        # iOS: macOS only
+# or in the cloud (needs a free EAS account — `npx eas login` first):
+cd apps/security-mobile && npx eas build --profile development --platform android   # → APK
+cd apps/resident-mobile && npx eas build --profile development --platform android   # → APK
+```
+
+Then install the APK/IPA on the device, run `npm run dev -w <app>` on your machine, and
+open the app — it connects to the dev server exactly like Expo Go would. EAS builds use
+Node 22.14 (SDK 57 needs Node 22.13 or newer).
+
+**API base URL** — each app resolves its backend in this order:
+
+1. the override stored in the app's secure store (the "API server" field on the login screen),
+2. `EXPO_PUBLIC_API_URL` from a `.env` file inside the app folder (inlined at bundle time),
+3. a platform default — Android emulator `http://10.0.2.2:4000/api`,
+   iOS simulator / web `http://localhost:4000/api`.
+
+The defaults work for local development out of the box. If the API runs on another host
+(e.g. a tablet on your LAN), create `apps/<app>/.env` with
+`EXPO_PUBLIC_API_URL=http://<host>:4000/api` and restart the app.
+
+### Step 7 — Log in and check each surface
+
+Use the [demo logins](#demo-logins) below:
+
+- **Resident app** — dashboard (bills, complaints, bookings), pay a bill, raise a complaint,
+  book an amenity and pay the slot fee, pre-approve a visitor and share the QR pass,
+  cancel a planned visit.
+- **Security app** — log into a shift at a gate, approve/decline the visitor queue, scan
+  entry/exit QR passes, register walk-in guests (live unit search), manual check-in/out,
+  watch the on-duty board.
+- **Society console (admin-web)** — full office surface: structure, residents, billing,
+  helpdesk, amenities, vendors, staff.
+- **Platform console (super-admin-web)** — the SaaS control plane: societies, subscriptions,
+  plans.
+
+### Step 8 — Run the test suites
+
+With the API running (steps 3–4 done):
+
+```bash
+npm test -w backend                                  # vitest: 15 files / 370 tests
+npm run e2e -w backend                               # §80 acceptance scenario: 117/117 checks
+node backend/scripts/mobile-contract-check.mjs       # every endpoint the mobile apps call
+npm run typecheck                                    # tsc --noEmit across all workspaces
+```
+
+---
+
+## Building the mobile apps for Android and iOS
+
+Both mobile apps (`apps/resident-mobile`, `apps/security-mobile`) are Expo SDK 57 /
+React Native 0.86.3 (new architecture) and are production-ready for both stores.
+They share one backend; the production API URL is injected at build time via
+`EXPO_PUBLIC_API_URL` (see [eas.json](#build-profiles)).
+
+**Store identity**
+
+| App | Bundle id / package | Scheme | Notes |
+| --- | --- | --- | --- |
+| Colonize Resident | `com.colonize.resident` | `colonize-resident` | light theme, no camera |
+| Colonize Security | `com.colonize.security` | `colonize-security` | dark theme, camera (QR scan) — `CAMERA` / `NSCameraUsageDescription` declared |
+
+Each app ships its own 1024×1024 icon, Android adaptive icon, splash and favicon
+(`apps/<app>/assets/`), and an `eas.json` with three build profiles:
+
+| Profile | What it is | `EXPO_PUBLIC_API_URL` |
+| --- | --- | --- |
+| `development` | Dev client, internal, Android APK | *unset* — the platform default (emulator/host `:4000`) |
+| `preview` | Internal distribution (QA on real devices), Android APK | placeholder — set to your staging API |
+| `production` | Store build, `autoIncrement` (bumps `android.versionCode` / `ios.buildNumber`) | placeholder — set to your production API |
+
+> Replace `https://api.colonize.example.com/api` in each app's `eas.json`
+> `preview`/`production` profiles (or use `eas secret` / `eas env`) with the URL of your
+> deployed API before building. The bundle ids assume the `com.colonize` domain is
+> registered to you; change them in `app.json` before first store submission if not.
+
+**Local development on a device / simulator**
+
+```bash
+npm run dev:resident          # or dev:security
+# then in the Expo terminal:  a = Android,  i = iOS,  n = Expo Go
+```
+
+Both apps include `expo-dev-client`, so `expo run:…` (or the EAS `development` profile)
+produces a **native dev build** — a real installed app that talks to `expo start`. Use that
+whenever the phone's Expo Go is a different SDK than the project (Expo Go only loads its
+own SDK; see Step 6 above):
+
+```bash
+cd apps/resident-mobile
+npx expo run:android          # builds + installs a dev build on a connected device/emulator
+npx expo run:ios              # macOS only
+```
+
+**Production builds (EAS)**
+
+```bash
+npm i -g eas-cli && eas login
+
+# store-ready APK / AAB + IPA
+eas build -p android --profile production --non-interactive   # apps/resident-mobile
+eas build -p ios     --profile production --non-interactive
+eas build -p all     --profile preview                          # quick QA on TestFlight / Play internal track
+
+# store submission
+eas submit -p android --profile production
+eas submit -p ios     --profile production
+```
+
+Run `eas init` (or `eas link`) inside each app folder first so the EAS project id is
+recorded; keep the Android keystore and iOS signing certs in EAS (`eas credentials`).
+Native projects are generated at build time (EAS managed workflow) — the `android/` and
+`ios/` folders in each app are git-ignored.
+
+**Verified** — `expo prebuild` generates clean Android (Gradle) and iOS (Xcode) projects
+for both apps: bundle ids, deep-link schemes, adaptive icons, camera permission + usage
+string, the dark/light launch themes, and the `expo-dev-client` build properties
+(`EX_DEV_CLIENT_NETWORK_INSPECTOR`) all land in the native manifests. `expo-doctor`
+passes all local checks (the two remote metadata checks need network access to Expo's API).
 
 ---
 
 ## Demo logins
 
-Produced by the seed. All credentials come from `SEED_*` environment variables — nothing is
-hard-coded in the application.
+Produced by the seed. Platform and society-admin passwords come from `SEED_*` environment
+variables. Every resident's first password is `Resident@123`; the resident app asks them to
+replace it before anything else opens.
 
 | Role | Identifier | Password |
 | --- | --- | --- |
 | Super admin (platform) | `superadmin@colonize.local` | `Colonize@Super1` |
 | Society admin (Green Valley) | `admin@greenvalley.local` | `GreenValley@1` |
-| Demo resident | `+919800000101` | `Resident@123` (or OTP) |
+| Demo resident | `+919800000101` or `resident1@greenvalley.local` | `Resident@123` (must be changed on first sign-in; OTP also works) |
 | Demo gate guard | `+919800000901` | `Guard@1234` |
 
 **OTP login** — `POST /api/auth/send-otp` with `{ phone, channel: "CONSOLE", purpose: "LOGIN" }`,
@@ -115,24 +341,25 @@ All routes are mounted under the `/api` prefix and documented in OpenAPI 3.1.
 | Group | Paths | What it does |
 | --- | --- | --- |
 | `/auth` | 16 | OTP, password login, refresh, logout, platform (super-admin) login |
-| `/platform` | 11 | Super-admin: societies, onboarding, subscriptions, plans, tenants |
-| `/visitors` | 11 | Visitor pre-approval, passes, QR, history |
-| `/gate` | 4 | **Gate console**: `POST /gate/scan`, `GET /gate/queue` |
-| `/guards` | 5 | Guard shifts, patrols, guard console |
-| `/bills` | 9 | Bill generation, resident `GET /bills/mine`, invoice PDF |
-| `/payments` | 9 | Payment intent → verify → receipt PDF, resident history |
-| `/accounting` | 7 | Journal entries, ledger, trial balance |
-| `/incomes`, `/expenses` | 4 | Income and expense records |
-| `/complaints` | 8 | Complaints, assignment, status transitions, comments, verification |
-| `/work-orders`, `/service-requests` | 4 | Vendor work orders and resident service requests |
-| `/vendors`, `/staff` | 4 | Vendor and staff directory |
-| `/amenities` | 2 | Amenity catalogue + `GET /amenities/:id/availability?date=YYYY-MM-DD` |
-| `/amenity-bookings` | 8 | Booking, payment linkage, entry QR |
+| `/platform` | 12 | Super-admin: societies, onboarding, subscriptions, plans, tenants |
+| `/society` | 6 | Society profile/plan/counters, audit trail, module entitlements, roles, rule settings |
+| `/visitors` | 16 | Pre-approval, at-gate entry, QR passes (issue/regenerate/revoke/recurring), decisions, manual check-in/out, gate queue, entries log, summary |
+| `/gate` | 4 | **Gate console**: `POST /gate/scan`, `GET /gate/queue`, exits, dashboard |
+| `/guards` | 9 | Guard roster (staff CRUD scoped to `type:'SECURITY'`), shift login/logout, on-duty, assignments, `GET /guards/dashboard` |
+| `/gates` | 6 | Gate/lane configuration + assignments + dashboard |
+| `/bills` | 14 | Bill generation, resident `GET /bills/mine`, pay (payment intent → verify), invoice PDF, receipts, adjustment |
+| `/payments` | 10 | Payment intent → verify → receipt PDF, resident history, transaction status |
+| `/accounting` | 9 | Journal entries (incl. reverse + rebuild-balances), ledger, trial balance |
+| `/incomes`, `/expenses` | 5 | Income and expense records, mark-expense-paid |
+| `/complaints` | 12 | Complaints, assignment, status transitions (incl. `POST /:id/status`), comments, verification |
+| `/work-orders`, `/service-requests` | 7 | Vendor work orders (schedule, parts, billing) and resident service requests |
+| `/vendors`, `/staff` | 5 | Vendor and staff directory |
+| `/amenities` | 5 | Amenity catalogue, slots + `GET /amenities/:id/availability?date=YYYY-MM-DD` |
+| `/amenity-bookings` | 10 | Booking, payment linkage, calendar, entry QR, check-in/out |
 | `/structure` | 5 | `GET /structure/tree`, `/structure/counts` |
-| `/buildings`, `/wings`, `/floors`, `/units` | 9 | Hierarchy CRUD |
-| `/residents`, `/unit-members`, `/family-members` | 6 | People CRUD |
-| `/vehicles`, `/parking-areas`, `/parking-slots` | 8 | Vehicles and parking allocation |
-| `/gates` | 2 | Gate/lane configuration |
+| `/buildings`, `/wings`, `/floors`, `/units` | 9 | Hierarchy CRUD (incl. unit move-out) |
+| `/residents`, `/unit-members`, `/family-members` | 12 | People CRUD, CSV import/template, family permissions, vehicle verification |
+| `/vehicles`, `/parking-areas`, `/parking-slots` | 10 | Vehicles, parking allocation, slot release |
 | `/whoami` | 1 | Session context: user, society, membership, permissions, enabled modules, client hints |
 | `/meta`, `/health`, `/webhooks` | 4 | Metadata, health probes, payment gateway webhooks |
 
@@ -149,7 +376,9 @@ All routes are mounted under the `/api` prefix and documented in OpenAPI 3.1.
 - Records are **unit-scoped** where applicable: residents see their own unit's data, not the
   whole society's.
 - All writes go through an **audit log**; financial and visitor flows run inside **transactions**.
-- Deletes are **soft deletes** — no hard removal of society data.
+- Deletes are **soft deletes** — records stay for the audit trail. A super admin
+  can still **delete a society** outright, or **clear its data** while keeping
+  administrator logins.
 
 ---
 
@@ -255,9 +484,12 @@ colonize/
 │   │   ├── docs/            openapi.ts, swagger.ts
 │   │   ├── app.ts, server.ts
 │   ├── scripts/e2e-acceptance.mjs     ← the §80 acceptance suite
+│   ├── scripts/mobile-contract-check.mjs  ← endpoint contract check for the mobile apps
 │   └── tests/                         unit / integration / e2e (vitest)
 ├── packages/shared/         shared types, enums, PLAN_TIERS, DEFAULT_TIER_MODULES
-├── apps/                    admin-web, super-admin-web, resident-mobile, security-mobile
+├── apps/                    admin-web, super-admin-web (React + Vite) ·
+│                            resident-mobile, security-mobile (Expo 54: app.json,
+│                            eas.json, assets/ — store icons, splash, adaptive icons)
 ├── docker/                  Dockerfile, docker-compose.yml
 ├── .dockerignore
 └── package.json             npm workspaces: packages/*, backend, apps/*
@@ -269,9 +501,13 @@ colonize/
 npm run dev -w backend          # API with tsx watch
 npm run seed -w backend         # seed / re-seed Green Valley Residency
 npm run e2e -w backend          # §80 acceptance suite (117 checks)
+npm run dev:admin / dev:super   # web consoles (Vite dev servers)
+npm run dev:resident            # resident app (Expo) — web / Android / iOS
+npm run dev:security            # security app (Expo) — web / Android / iOS
 npm run build                   # shared → backend → web apps
 npm run typecheck               # tsc --noEmit across all workspaces
 npm run test -w backend         # vitest
+npm run contract -w backend     # mobile contract check (46 checks, any hour of day)
 npm run db:provision -w backend # provision a single society database
 ```
 

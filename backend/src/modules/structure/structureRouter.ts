@@ -6,9 +6,11 @@ import { authenticate, requireContext } from '../../middleware/authenticate.js';
 import { requirePermission } from '../../middleware/permissions.js';
 import { asyncHandler } from '../../middleware/errors.js';
 import { validate } from '../../middleware/validate.js';
+import { logger } from '../../config/logger.js';
 import { ok, created } from '../../utils/response.js';
 import { parseCsv, RESIDENT_IMPORT_ALIASES, UNIT_IMPORT_ALIASES } from '../../utils/csv.js';
 import * as structureService from './structureService.js';
+import { refreshSocietyCounters } from '../societies/societiesService.js';
 
 /**
  * Society structure endpoints (§5, §10, §41).
@@ -72,7 +74,9 @@ const unitSchema = z.object({
   floorId: z.string().min(3).max(40).nullable().optional(),
   floorNumber: z.coerce.number().int().min(-10).max(300).optional(),
   unitNumber: z.string().trim().min(1).max(20).transform((v) => v.toUpperCase()),
-  type: z.enum(['FLAT', 'VILLA', 'PENTHOUSE', 'SHOP', 'OFFICE', 'GARAGE', 'STUDIO']).default('FLAT'),
+  // Plot/row-house societies create units that are whole structures (house, bungalow, tower…),
+  // so the list carries both flat-style and building-style types.
+  type: z.enum(['FLAT', 'VILLA', 'PENTHOUSE', 'SHOP', 'OFFICE', 'GARAGE', 'STUDIO', 'HOUSE', 'BUNGALOW', 'BUILDING', 'TOWER']).default('FLAT'),
   carpetAreaSqft: z.coerce.number().positive().max(200000).optional().nullable(),
   builtUpAreaSqft: z.coerce.number().positive().max(200000).optional().nullable(),
   bedrooms: z.coerce.number().int().min(0).max(30).optional().nullable(),
@@ -209,6 +213,30 @@ structureRouter.get(
       { buildingId: req.query.buildingId ? String(req.query.buildingId) : undefined },
     );
     return ok(res, { items: tree }, 'Structure tree fetched');
+  }),
+);
+
+/**
+ * The short "add units" form. Building societies send towers, plot societies send plots
+ * (vacant / house / tower), mixed societies send both. Apartment numbers are filled in.
+ */
+structureRouter.post(
+  '/setup',
+  authenticate(),
+  requirePermission(permission('unit', 'create'), permission('unit', 'manage'), permission('building', 'create')),
+  validate(structureService.structureSetupBodySchema),
+  asyncHandler(async (req, res) => {
+    const ctx = requireContext(req);
+    const result = await structureService.setupStructure(
+      { db: ctx.db!, societyId: ctx.society!.id, actorId: ctx.principal.userId },
+      req.body,
+    );
+    // The units are already written. A counter refresh must not turn a successful save into an
+    // error the admin then retries — the retry would be rejected as "already exists".
+    await refreshSocietyCounters(ctx.society!.id).catch((err) => {
+      logger.warn({ err, societyId: ctx.society!.id }, 'structure setup: society counters were not refreshed');
+    });
+    return created(res, result, String(result.summary ?? 'Units added'));
   }),
 );
 
