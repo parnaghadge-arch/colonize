@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../lib/session.tsx';
 import { Button, ErrorAlert, Modal } from './ui.tsx';
 import { LinkHomeForm } from './LinkHomeForm.tsx';
@@ -98,6 +98,9 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const menuCloseRef = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState<unknown>(null);
   const [linking, setLinking] = useState(false);
@@ -107,6 +110,17 @@ export function AppShell() {
   useEffect(() => {
     if (memberMode && location.pathname !== '/my-home') navigate('/my-home', { replace: true });
   }, [memberMode, location.pathname, navigate]);
+
+  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuCloseRef.current?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setMenuOpen(false); menuButtonRef.current?.focus(); }
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [menuOpen]);
 
   const groups = NAV.map((group) => ({
     ...group,
@@ -154,10 +168,12 @@ export function AppShell() {
 
   return (
     <div className="shell">
-      <aside className="sidebar">
+      {menuOpen ? <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }} /> : null}
+      <aside id="society-navigation" className={`sidebar${menuOpen ? ' sidebar--open' : ''}`}>
         <div className="sidebar__brand">
-          <strong>Colonize</strong>
-          <span>Society Console</span>
+          <div className="brand-mark" aria-hidden="true">C</div>
+          <div><strong>Colonize<span className="brand-dot">.</span></strong><span>COMMUNITY MANAGEMENT</span></div>
+          <button ref={menuCloseRef} type="button" className="sidebar__close" aria-label="Close navigation" onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }}>×</button>
         </div>
 
         <div className="sidebar__society">
@@ -219,6 +235,7 @@ export function AppShell() {
 
       <div className="main">
         <header className="topbar">
+          <button ref={menuButtonRef} className="menu-toggle" type="button" aria-label="Open navigation" aria-controls="society-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>
           <div className="topbar__title">
             <h1>{meta.title}</h1>
             {meta.subtitle ? <p>{meta.subtitle}</p> : null}

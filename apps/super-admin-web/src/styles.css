@@ -509,3 +509,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .bars__fill--success { background: #16a34a; }
 .bars__fill--warning { background: #d97706; }
 .bars__fill--danger { background: #dc2626; }
+
+/* Keep the navigation scrollable without showing a scrollbar. */
+.sidebar { scrollbar-width: none; -ms-overflow-style: none; }
+.sidebar::-webkit-scrollbar { display: none; width: 0; height: 0; }
