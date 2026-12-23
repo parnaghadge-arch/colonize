@@ -139,7 +139,7 @@ export function BookingsScreen(_props: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 14.5, fontWeight: 600, color: colors.text },
+  title: { fontSize: 14.5, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12.5, color: colors.textMuted },
   reject: { fontSize: 12, color: colors.danger, marginTop: 2 },
 });

@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
   rowCard: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   arrow: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   arrowGlyph: { fontSize: 18, fontWeight: '700' },
-  person: { fontSize: 14.5, fontWeight: 600, color: colors.text },
+  person: { fontSize: 14.5, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12, color: colors.textMuted },
   time: { fontSize: 13, fontWeight: '600', color: colors.textMuted },
 });

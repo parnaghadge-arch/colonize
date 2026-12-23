@@ -11,6 +11,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Alert, Button, Card, Screen, ScreenTitle, colors } from '../components/ui.tsx';
 import { api } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
+import { InstallApp } from '../components/InstallApp';
 import type { Gate } from '../lib/types.ts';
 import type { StackScreenProps } from '../nav.ts';
 
@@ -86,6 +87,7 @@ export function ShiftScreen(_props: Props) {
       )}
 
       <Button label="Start shift" onPress={() => void begin()} disabled={!selected} loading={busy} style={{ marginTop: 8 }} />
+      <InstallApp />
       <Button
         label="Sign out"
         variant="ghost"
@@ -111,7 +113,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   gateRowSelected: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  gateName: { fontSize: 15, fontWeight: 600, color: colors.text },
+  gateName: { fontSize: 15, fontWeight: '600', color: colors.text },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: colors.brand },
   radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand },

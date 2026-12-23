@@ -220,10 +220,10 @@ export function AmenityDetailScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  name: { fontSize: 19, fontWeight: 700, color: colors.text },
+  name: { fontSize: 19, fontWeight: '700', color: colors.text },
   desc: { fontSize: 13.5, color: colors.textMuted, marginTop: 6, lineHeight: 19 },
   rule: { fontSize: 12.5, color: colors.textMuted },
-  sectionTitle: { fontSize: 14.5, fontWeight: 600, color: colors.text, marginBottom: 8, marginTop: 4 },
+  sectionTitle: { fontSize: 14.5, fontWeight: '600', color: colors.text, marginBottom: 8, marginTop: 4 },
   dateStrip: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   dateChip: {
     flex: 1,
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   slotRowActive: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
-  slotTime: { fontSize: 14, fontWeight: 600, color: colors.text },
+  slotTime: { fontSize: 14, fontWeight: '600', color: colors.text },
   slotCap: { fontSize: 12, color: colors.textMuted },
   slotFee: { fontSize: 13, fontWeight: '700', color: colors.brandDark },
   fieldLabel: { fontSize: 13, fontWeight: '600', color: colors.textMuted, marginBottom: 6 },

@@ -29,6 +29,7 @@ import {
   expensesRouter,
   incomesRouter,
 } from '../modules/finance/financeRouter.js';
+import { notificationsRouter } from '../modules/notifications/notificationsRouter.js';
 import { filesRouter, platformUploadsRouter } from '../modules/files/filesRouter.js';
 import { RESIDENT_APP_ROLES, SOCIETY_ROLE_LIST } from '@colonize/shared';
 import { authenticate, requireTenantContext } from '../middleware/authenticate.js';
@@ -200,6 +201,7 @@ apiRouter.get(
 /* ----------------------------------- auth ----------------------------------- */
 
 apiRouter.use('/auth', authRouter);
+apiRouter.use('/notifications', notificationsRouter);
 
 /* ------------------------------ files & uploads ----------------------------- */
 

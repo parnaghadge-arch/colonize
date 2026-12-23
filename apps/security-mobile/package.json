@@ -2,7 +2,7 @@
   "name": "@colonize/security-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Colonize Security App — the gate guard's console: shift in/out, live gate queue, QR scanning for entry/exit, manual entries and the crossing log. Expo SDK 57 / React Native.",
+  "description": "Colonize Security App \u2014 the gate guard's console: shift in/out, live gate queue, QR scanning for entry/exit, manual entries and the crossing log. Expo SDK 57 / React Native.",
   "main": "index.ts",
   "scripts": {
     "predev": "npm run build -w @colonize/shared --if-present",
@@ -13,7 +13,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "export:web": "expo export --platform web",
-    "clean": "rm -rf dist .expo *.tsbuildinfo"
+    "clean": "rm -rf dist .expo *.tsbuildinfo",
+    "web:pwa": "npm run export:web && node ../../scripts/serve-mobile-web.cjs dist 8082"
   },
   "dependencies": {
     "@colonize/shared": "*",
@@ -35,7 +36,8 @@
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-web": "~0.21.0"
+    "react-native-web": "~0.21.0",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@babel/core": "^7.25.0",

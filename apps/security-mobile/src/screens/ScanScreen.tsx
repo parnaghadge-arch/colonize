@@ -41,6 +41,7 @@ export function ScanScreen(_props: Props) {
   const [busy, setBusy] = useState(false);
   const [last, setLast] = useState<LastScan | null>(null);
   const [cameraOn, setCameraOn] = useState(Platform.OS !== 'web');
+  const [cameraError, setCameraError] = useState<string | null>(null);
   const scanningRef = useRef(false);
 
   const runScan = useCallback(
@@ -133,13 +134,14 @@ export function ScanScreen(_props: Props) {
         </Pressable>
       </View>
 
-      {cameraOn && Platform.OS !== 'web' ? (
+      {cameraOn ? (
         <View style={[styles.cameraBox, { height: cameraHeight }]}>
           {permission?.granted ? (
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
-              enableTorch
+              enableTorch={Platform.OS !== 'web'}
+              onMountError={() => { setCameraOn(false); setCameraError('Could not start the camera. Check browser permissions or use the manual token.'); }}
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={onBarcode}
             />
@@ -154,13 +156,11 @@ export function ScanScreen(_props: Props) {
       ) : (
         <Card>
           <Text style={styles.muted}>
-            {Platform.OS === 'web'
-              ? 'Camera scanning is unavailable in the browser build — use the manual token below.'
-              : 'Camera is off — use the manual token below, or turn the camera back on.'}
+            {cameraError ?? (Platform.OS === 'web'
+              ? 'Use the camera in a supported HTTPS browser, or enter the token manually.'
+              : 'Camera is off — use the manual token below, or turn the camera back on.')}
           </Text>
-          {Platform.OS !== 'web' ? (
-            <Button label="Turn camera on" variant="secondary" onPress={() => setCameraOn(true)} style={{ alignSelf: 'center', marginTop: 10 }} />
-          ) : null}
+          <Button label="Turn camera on" variant="secondary" onPress={() => { setCameraError(null); setCameraOn(true); }} style={{ alignSelf: 'center', marginTop: 10 }} />
         </Card>
       )}
 

@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
   itemRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, gap: 12 },
   itemName: { fontSize: 13.5, color: colors.text, flex: 1 },
   itemAmount: { fontSize: 13.5, color: colors.textMuted, fontWeight: '600' },
-  payTitle: { fontSize: 15, fontWeight: 600, color: colors.text, marginBottom: 8 },
+  payTitle: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 8 },
   payHint: { fontSize: 12.5, color: colors.textMuted, marginTop: 8, lineHeight: 18 },
   methods: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   method: { borderWidth: 1, borderColor: colors.borderStrong, borderRadius: 999, paddingVertical: 8, paddingHorizontal: 12, backgroundColor: colors.surface },

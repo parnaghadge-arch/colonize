@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   iconBox: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center' },
   icon: { fontSize: 22 },
-  name: { fontSize: 15, fontWeight: 600, color: colors.text },
+  name: { fontSize: 15, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12.5, color: colors.textMuted },
   fee: { fontSize: 13.5, fontWeight: '700', color: colors.text },
   approval: { fontSize: 11, color: colors.warning, marginTop: 2 },

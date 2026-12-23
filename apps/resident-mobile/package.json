@@ -2,7 +2,7 @@
   "name": "@colonize/resident-mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Colonize Resident App — the resident's daily companion: dashboard, complaints, bills & payments, amenity bookings, visitor QR passes. Expo SDK 57 / React Native.",
+  "description": "Colonize Resident App \u2014 the resident's daily companion: dashboard, complaints, bills & payments, amenity bookings, visitor QR passes. Expo SDK 57 / React Native.",
   "main": "index.ts",
   "scripts": {
     "predev": "npm run build -w @colonize/shared --if-present",
@@ -13,7 +13,8 @@
     "ios": "expo run:ios",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "export:web": "expo export --platform web",
-    "clean": "rm -rf dist .expo *.tsbuildinfo"
+    "clean": "rm -rf dist .expo *.tsbuildinfo",
+    "web:pwa": "npm run export:web && node ../../scripts/serve-mobile-web.cjs dist 8081"
   },
   "dependencies": {
     "@colonize/shared": "*",
@@ -34,7 +35,8 @@
     "react-native": "0.86.3",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-web": "~0.21.0"
+    "react-native-web": "~0.21.0",
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@babel/core": "^7.25.0",

@@ -86,7 +86,7 @@ function overdue(b: Bill): boolean {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 14.5, fontWeight: 600, color: colors.text },
+  title: { fontSize: 14.5, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12.5, color: colors.textMuted },
   amount: { fontSize: 15, fontWeight: '800', color: colors.text },
 });

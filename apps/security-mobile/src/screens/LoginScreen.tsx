@@ -11,6 +11,7 @@ import { Alert, Button, Field, colors } from '../components/ui.tsx';
 import { ApiError, resolveBaseUrl, setApiBaseUrl } from '../lib/api.ts';
 import { secureStore } from '../lib/storage.ts';
 import { useSession } from '../lib/session.tsx';
+import { InstallApp } from '../components/InstallApp';
 
 export function LoginScreen() {
   const session = useSession();
@@ -73,6 +74,9 @@ export function LoginScreen() {
             <Text style={styles.tagline}>Gate console for duty guards</Text>
           </View>
 
+          <View style={styles.formCard}>
+          <Text style={styles.welcome}>Ready for your shift?</Text>
+          <Text style={styles.welcomeSub}>Sign in to keep your community moving safely.</Text>
           {error ? <Alert tone="error">{error}</Alert> : null}
           {notice ? <Alert tone="info">{notice}</Alert> : null}
 
@@ -102,6 +106,8 @@ export function LoginScreen() {
               <Button label="Save server" onPress={() => void saveServer()} variant="secondary" />
             </View>
           ) : null}
+          </View>
+          <InstallApp />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -110,8 +116,11 @@ export function LoginScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 24, paddingBottom: 48, flexGrow: 1 },
-  logo: { alignItems: 'center', marginTop: 40, marginBottom: 32 },
+  content: { padding: 24, paddingBottom: 48, flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  logo: { alignItems: 'center', marginTop: 32, marginBottom: 28 },
+  formCard: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 24, padding: 22, marginBottom: 16 },
+  welcome: { color: colors.text, fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
+  welcomeSub: { color: colors.textMuted, fontSize: 14, lineHeight: 21, marginTop: 5, marginBottom: 22 },
   logoMark: {
     width: 64,
     height: 64,

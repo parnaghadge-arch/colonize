@@ -14,6 +14,7 @@ import { createNavigationContainerRef, type NavigationState, type PartialState }
 
 import { ChromeContext } from '../lib/chromeContext.ts';
 import { colors } from './ui.tsx';
+import { Notifications } from './Notifications.tsx';
 
 export const navigationRef = createNavigationContainerRef<{ Home: { screen?: string } | undefined }>();
 
@@ -105,6 +106,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.backBtn} hitSlop={8}>
             <Text style={[styles.backLabel, !canBack && activeTab === 'Home' && styles.backMuted]}>‹ Back</Text>
           </Pressable>
+          <Notifications />
         </View>
         <View style={styles.body} pointerEvents="box-none">{children}</View>
         <View style={[styles.menu, { paddingBottom: Math.max(insets.bottom, 6) }]} pointerEvents="auto">
@@ -116,7 +118,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
                 accessibilityRole="button"
                 accessibilityLabel={tab.label}
                 onPress={() => openTab(tab.name)}
-                style={styles.tab}
+                style={[styles.tab, active && styles.tabActive]}
               >
                 <Text style={{ fontSize: compact ? 15 : 16, opacity: active ? 1 : 0.45 }}>{tab.glyph}</Text>
                 <Text style={[styles.tabLabel, compact && styles.tabLabelCompact, active && styles.tabLabelActive]} numberOfLines={1}>
@@ -142,6 +144,9 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     paddingHorizontal: 8,
     paddingBottom: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
   backBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 8, alignSelf: 'flex-start' },
   backLabel: { color: colors.brandDark, fontSize: 16, fontWeight: '700' },
@@ -158,6 +163,7 @@ const styles = StyleSheet.create({
     elevation: 30,
   },
   tab: { flex: 1, minWidth: 0, minHeight: 48, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  tabActive: { backgroundColor: colors.brandSoft, borderRadius: 14 },
   tabLabel: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
   tabLabelCompact: { fontSize: 10 },
   tabLabelActive: { color: colors.brandDark, fontWeight: '700' },

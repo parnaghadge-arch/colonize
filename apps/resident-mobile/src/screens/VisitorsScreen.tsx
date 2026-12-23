@@ -118,7 +118,7 @@ export function VisitorsScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  name: { fontSize: 15, fontWeight: 600, color: colors.text },
+  name: { fontSize: 15, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12.5, color: colors.textMuted },
   passLink: { color: colors.brandDark, fontSize: 13, fontWeight: '600' },
   cancelLink: { color: colors.danger, fontSize: 12.5, fontWeight: '500' },

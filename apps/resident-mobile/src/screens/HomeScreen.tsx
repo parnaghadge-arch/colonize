@@ -163,7 +163,7 @@ export function HomeScreen({ navigation }: Props) {
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>{initials(who?.user?.fullName)}</Text>
             </View>
-            <Text style={{ fontWeight: 600, color: colors.text }}>{who?.user?.fullName}</Text>
+            <Text style={{ fontWeight: '600', color: colors.text }}>{who?.user?.fullName}</Text>
             <Text style={styles.muted}>
               {who?.user?.phone} {who?.user?.email ? `· ${who.user.email}` : ''}
             </Text>
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 22, fontWeight: '800', letterSpacing: -0.4 },
   statSub: { fontSize: 12, color: colors.textFaint },
   bookingHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  bookingTitle: { fontSize: 15, fontWeight: 600, color: colors.text },
+  bookingTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   bookingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   bookingDateBox: {
     width: 42,

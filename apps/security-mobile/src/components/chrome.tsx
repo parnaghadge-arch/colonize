@@ -12,6 +12,7 @@ import { createNavigationContainerRef, type NavigationState, type PartialState }
 
 import { ChromeContext } from '../lib/chromeContext.ts';
 import { colors } from './ui.tsx';
+import { Notifications } from './Notifications.tsx';
 
 export const navigationRef = createNavigationContainerRef<{
   Console: { screen?: string } | undefined;
@@ -91,6 +92,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
           <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBack} style={styles.backBtn} hitSlop={8}>
             <Text style={[styles.backLabel, !canBack && route === 'Queue' && styles.backMuted]}>‹ Back</Text>
           </Pressable>
+          <Notifications />
         </View>
         <View style={styles.body}>{children}</View>
         <View style={[styles.menu, { paddingBottom: Math.max(insets.bottom, 6) }]}>
@@ -102,7 +104,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
                 accessibilityRole="button"
                 accessibilityLabel={tab.label}
                 onPress={() => openTab(tab)}
-                style={styles.tab}
+                style={[styles.tab, active && styles.tabActive]}
               >
                 <Text style={{ fontSize: compact ? 15 : 16, color: colors.text, opacity: active ? 1 : 0.45 }}>{tab.glyph}</Text>
                 <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
@@ -116,7 +118,7 @@ export function SignedInChrome({ children }: { children: React.ReactNode }) {
 }
 
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: colors.bg, minHeight: 0 },
+  shell: { flex: 1, backgroundColor: colors.bg, minHeight: 0, width: '100%', maxWidth: 960, alignSelf: 'center' },
   backBar: {
     flexShrink: 0,
     backgroundColor: colors.surface,
@@ -124,6 +126,9 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     paddingHorizontal: 8,
     paddingBottom: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
   },
   backBtn: { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 8, alignSelf: 'flex-start' },
   backLabel: { color: colors.brand, fontSize: 16, fontWeight: '700' },
@@ -132,13 +137,13 @@ const styles = StyleSheet.create({
   menu: {
     flexShrink: 0,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: 6,
   },
-  tab: { flexGrow: 1, flexBasis: 64, minWidth: 64, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  tab: { flex: 1, minWidth: 0, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  tabActive: { backgroundColor: colors.brandSoft, borderRadius: 14 },
   tabLabel: { fontSize: 11, color: colors.textFaint, marginTop: 1 },
   tabLabelActive: { color: colors.brand, fontWeight: '700' },
 });

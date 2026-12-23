@@ -3,9 +3,11 @@
  * Deliberately dependency-free (no UI library): View/Text-based primitives.
  */
 
-import React, { useContext, type ReactNode } from 'react';
+import React, { useContext, useEffect, useRef, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  Animated,
   Image,
   Pressable,
   ScrollView,
@@ -67,11 +69,21 @@ export function Screen({ children, scroll = true, style }: { children: ReactNode
 }
 
 export function ScreenTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (!active) return;
+      if (reduce) opacity.setValue(1);
+      else Animated.timing(opacity, { toValue: 1, duration: 260, useNativeDriver: true }).start();
+    }).catch(() => opacity.setValue(1));
+    return () => { active = false; };
+  }, [opacity]);
   return (
-    <View style={{ marginBottom: 16 }}>
+    <Animated.View style={{ marginBottom: 20, opacity }}>
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -166,7 +178,7 @@ export function Button({
         styles.button,
         { backgroundColor: bg, borderColor: variant === 'ghost' ? colors.border : 'transparent' },
         (disabled || loading) && { opacity: 0.55 },
-        pressed && !disabled && !loading && { opacity: 0.85 },
+        pressed && !disabled && !loading && { opacity: 0.85, transform: [{ scale: 0.98 }] },
         style,
       ]}
     >
@@ -339,21 +351,21 @@ export function KV({ label, value, mono = false }: { label: string; value: React
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   scrollContent: { padding: 16, paddingBottom: 32 },
-  title: { fontSize: 24, fontWeight: '700', color: colors.text, letterSpacing: -0.3 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.text, letterSpacing: -0.7 },
   subtitle: { fontSize: 14, color: colors.textMuted, marginTop: 2 },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 12,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 14,
-    marginBottom: 12,
+    padding: 18,
+    marginBottom: 14,
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  cardTitle: { fontSize: 15, fontWeight: 600, color: colors.text },
+  cardTitle: { fontSize: 15, fontWeight: '600', color: colors.text },
   button: {
-    borderRadius: 10,
-    paddingVertical: 13,
+    borderRadius: 14,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,

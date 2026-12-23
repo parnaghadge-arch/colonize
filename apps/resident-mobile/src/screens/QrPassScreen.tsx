@@ -112,5 +112,5 @@ const styles = StyleSheet.create({
   tokenLabel: { fontSize: 12.5, color: colors.textMuted, marginBottom: 6 },
   token: { fontFamily: 'monospace', fontSize: 11.5, color: colors.text, lineHeight: 17 },
   ghostBtn: { borderRadius: 10, paddingVertical: 12, alignItems: 'center', backgroundColor: colors.brandSoft, borderWidth: 1, borderColor: 'transparent' },
-  ghostBtnLabel: { color: colors.brandDark, fontWeight: 600, fontSize: 14 },
+  ghostBtnLabel: { color: colors.brandDark, fontWeight: '600', fontSize: 14 },
 });

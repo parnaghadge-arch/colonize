@@ -116,6 +116,9 @@ export function LoginScreen() {
             <Text style={styles.tagline}>Your society, in your pocket</Text>
           </View>
 
+          <View style={styles.formCard}>
+          <Text style={styles.welcome}>Welcome home</Text>
+          <Text style={styles.welcomeSub}>Everything happening in your community, in one place.</Text>
           <View style={styles.modeTabs}>
             {(['password', 'otp'] as const).map((m) => (
               <Pressable key={m} onPress={() => { setMode(m); setError(null); }} style={[styles.modeTab, mode === m && styles.modeTabActive]}>
@@ -175,6 +178,7 @@ export function LoginScreen() {
               <Button label="Save server" onPress={() => void saveServer()} variant="secondary" />
             </View>
           ) : null}
+          </View>
           <InstallApp />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -184,8 +188,11 @@ export function LoginScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 24, paddingBottom: 48, flexGrow: 1 },
-  logo: { alignItems: 'center', marginTop: 40, marginBottom: 32 },
+  content: { padding: 24, paddingBottom: 48, flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  logo: { alignItems: 'center', marginTop: 32, marginBottom: 28 },
+  formCard: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 24, padding: 22, marginBottom: 16 },
+  welcome: { color: colors.text, fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
+  welcomeSub: { color: colors.textMuted, fontSize: 14, lineHeight: 21, marginTop: 5, marginBottom: 22 },
   logoMark: {
     width: 64,
     height: 64,

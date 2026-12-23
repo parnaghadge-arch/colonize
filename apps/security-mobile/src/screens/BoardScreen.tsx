@@ -60,7 +60,7 @@ export function BoardScreen({ navigation }: Props) {
         <Loading label="Loading the security dashboard…" />
       ) : (
         <ScrollView>
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
             <Stat label="Entries today" value={data.queue?.counts?.entriesToday ?? 0} tone="success" />
             <Stat label="Inside now" value={data.queue?.counts?.inside ?? 0} tone="info" />
             <Stat label="Deliveries" value={data.deliveriesToday ?? 0} tone={data.deliveriesToday ? 'warning' : 'default'} />
@@ -148,7 +148,7 @@ export function BoardScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.6, marginVertical: 12 },
   gateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  gateName: { fontSize: 15, fontWeight: 600, color: colors.text },
+  gateName: { fontSize: 15, fontWeight: '600', color: colors.text },
   meta: { fontSize: 12.5, color: colors.textMuted, marginTop: 2 },
   gateCount: { fontSize: 22, fontWeight: '800', color: colors.brand },
   chart: { flexDirection: 'row', alignItems: 'flex-end', gap: 3, minHeight: 100 },

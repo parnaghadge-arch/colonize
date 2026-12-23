@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   ref: { fontSize: 12, color: colors.textFaint, fontFamily: 'monospace' },
   title: { fontSize: 17, fontWeight: '700', color: colors.text, marginTop: 2 },
   desc: { fontSize: 14, color: colors.textMuted, marginTop: 10, lineHeight: 20 },
-  sectionTitle: { fontSize: 15, fontWeight: 600, color: colors.text, marginBottom: 10 },
+  sectionTitle: { fontSize: 15, fontWeight: '600', color: colors.text, marginBottom: 10 },
   muted: { fontSize: 13.5, color: colors.textMuted },
   timelineItem: { flexDirection: 'row', gap: 8, paddingBottom: 14 },
   timelineDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.brand, marginTop: 6 },
