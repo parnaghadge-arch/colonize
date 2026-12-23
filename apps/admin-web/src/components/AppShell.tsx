@@ -99,6 +99,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [logoError, setLogoError] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const menuCloseRef = useRef<HTMLButtonElement>(null);
   const [switching, setSwitching] = useState(false);
@@ -112,6 +114,7 @@ export function AppShell() {
   }, [memberMode, location.pathname, navigate]);
 
   useEffect(() => { setMenuOpen(false); }, [location.pathname]);
+  useEffect(() => { setLogoError(false); }, [who?.society?.logoUrl]);
   useEffect(() => {
     if (!menuOpen) return;
     menuCloseRef.current?.focus();
@@ -169,30 +172,27 @@ export function AppShell() {
   return (
     <div className="shell">
       {menuOpen ? <button className="sidebar-backdrop" type="button" aria-label="Close navigation" onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }} /> : null}
-      <aside id="society-navigation" className={`sidebar${menuOpen ? ' sidebar--open' : ''}`}>
-        <div className="sidebar__brand">
-          <div className="brand-mark" aria-hidden="true">C</div>
-          <div><strong>Colonize<span className="brand-dot">.</span></strong><span>COMMUNITY MANAGEMENT</span></div>
-          <button ref={menuCloseRef} type="button" className="sidebar__close" aria-label="Close navigation" onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }}>×</button>
-        </div>
-
-        <div className="sidebar__society">
+      <aside id="society-navigation" className={`sidebar${menuOpen ? ' sidebar--open' : ''}${sidebarCollapsed ? ' sidebar--collapsed' : ''}`}>
+        <div className="sidebar__society" title={who?.society?.name ?? 'Society'}>
+          {who?.society?.logoUrl && !logoError ? (
+            <img className="sidebar__logo" src={who.society.logoUrl} alt="" onError={() => setLogoError(true)} />
+          ) : (
+            <span className="sidebar__logo sidebar__logo--fallback" aria-hidden="true">{who?.society?.name?.trim().charAt(0).toUpperCase() || 'S'}</span>
+          )}
           <div className="sidebar__society-text">
-            <b>{who?.society?.name ?? '—'}</b>
+            <b>{who?.society?.name ?? 'Society'}</b>
             <span>{who?.society?.timezone ?? ''}</span>
           </div>
-          {who?.society?.logoUrl ? (
-            <img className="sidebar__logo" src={who.society.logoUrl} alt="" />
-          ) : null}
+          <button ref={menuCloseRef} type="button" className="sidebar__close" aria-label="Close navigation" onClick={() => { setMenuOpen(false); menuButtonRef.current?.focus(); }}>×</button>
         </div>
 
         <nav className="sidebar__nav">
           {memberMode ? (
             <div className="sidebar__group">
               <span>My home</span>
-              <NavLink to="/my-home" className={({ isActive }) => `sidebar__link${isActive ? ' sidebar__link--active' : ''}`}>
+              <NavLink to="/my-home" title="My flat" className={({ isActive }) => `sidebar__link${isActive ? ' sidebar__link--active' : ''}`}>
                 <span className="glyph" aria-hidden>⌂</span>
-                My flat
+                <span className="sidebar__link-text">My flat</span>
               </NavLink>
             </div>
           ) : groups.map((group) => (
@@ -202,13 +202,14 @@ export function AppShell() {
                 <NavLink
                   key={item.to}
                   to={item.to}
+                  title={item.label}
                   end={item.to === '/'}
                   className={({ isActive }) => `sidebar__link${isActive ? ' sidebar__link--active' : ''}`}
                 >
                   <span className="glyph" aria-hidden>
                     {item.glyph}
                   </span>
-                  {item.label}
+                  <span className="sidebar__link-text">{item.label}</span>
                 </NavLink>
               ))}
             </div>
@@ -236,6 +237,7 @@ export function AppShell() {
       <div className="main">
         <header className="topbar">
           <button ref={menuButtonRef} className="menu-toggle" type="button" aria-label="Open navigation" aria-controls="society-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><span aria-hidden="true">☰</span></button>
+          <button className="sidebar-toggle" type="button" aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="society-navigation" aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}><span aria-hidden="true">☰</span></button>
           <div className="topbar__title">
             <h1>{meta.title}</h1>
             {meta.subtitle ? <p>{meta.subtitle}</p> : null}

@@ -648,3 +648,27 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
 @media (max-width: 1100px) { .quick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .quick-card { padding: 13px; }.quick-card__body small { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .quick-card { transition: none; } .quick-card:hover, .btn:hover:not(:disabled) { transform: none; } }
+
+/* Society identity and compact desktop navigation. */
+.sidebar__society { flex-shrink: 0; margin: 16px 12px 2px; }
+.sidebar__society-text { flex: 1; }
+.sidebar__logo { width: 40px; height: 40px; border-radius: 11px; }
+.sidebar__logo--fallback { display: grid; place-items: center; background: var(--brand-soft); color: var(--brand-dark); font-size: 17px; font-weight: 750; }
+.sidebar__society .sidebar__logo--fallback { color: var(--brand-dark); }
+.sidebar-toggle { display: grid; place-items: center; width: 40px; height: 40px; flex: 0 0 40px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--brand-dark); font-size: 18px; cursor: pointer; }
+.sidebar-toggle:hover, .menu-toggle:hover { background: var(--brand-soft); }
+@media (min-width: 901px) {
+  .sidebar { transition: width .2s ease, flex-basis .2s ease; }
+  .sidebar--collapsed { width: 76px; flex-basis: 76px; }
+  .sidebar--collapsed .sidebar__society { margin: 16px auto 2px; padding: 0; border: 0; background: transparent; }
+  .sidebar--collapsed .sidebar__society-text, .sidebar--collapsed .sidebar__link-text {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .sidebar--collapsed .sidebar__group > span { display: none; }
+  .sidebar--collapsed .sidebar__group { margin-top: 14px; }
+  .sidebar--collapsed .sidebar__nav { padding: 4px 12px 20px; }
+  .sidebar--collapsed .sidebar__link { justify-content: center; padding: 9px; }
+  .sidebar--collapsed .sidebar__footer { display: none; }
+}
+@media (max-width: 900px) { .sidebar-toggle { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
